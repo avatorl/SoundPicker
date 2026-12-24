@@ -1,0 +1,98 @@
+// Reads, changes and follows the volume of a sound device.
+
+using System.Runtime.InteropServices;
+
+namespace SoundPicker;
+
+// Reads and changes the volume of one device.
+public class DeviceVolume : IDisposable, IAudioEndpointVolumeCallback
+{
+    readonly IAudioEndpointVolume _volume;
+    Guid _source = Guid.Empty; // Windows lets a program sign its changes; not needed here
+    Action? _changed; // called when the state below changes; nothing if nobody is watching
+    (bool Muted, int Step) _last;
+
+    DeviceVolume(IAudioEndpointVolume volume) => _volume = volume;
+
+    // Asks Windows for the volume control of a device; returns nothing if it has none.
+    public static DeviceVolume? Open(string id)
+    {
+        var enumerator = (IMMDeviceEnumerator)new MMDeviceEnumerator();
+        IMMDevice? device = null;
+        try
+        {
+            if (enumerator.GetDevice(id, out device) != 0 || device == null) return null;
+            var volumeId = typeof(IAudioEndpointVolume).GUID;
+            return device.Activate(ref volumeId, Native.AnyContext, IntPtr.Zero, out var volume) == 0 ? new((IAudioEndpointVolume)volume!) : null;
+        }
+        finally { AudioDevices.Free(device); AudioDevices.Free(enumerator); }
+    }
+
+    // Volume from 0 to 100, on the same scale that Windows shows.
+    public int Percent
+    {
+        get { _volume.GetMasterVolumeLevelScalar(out var level); return (int)Math.Round(level * 100); }
+        set => _volume.SetMasterVolumeLevelScalar(Math.Clamp(value, 0, 100) / 100f, ref _source);
+    }
+
+    public bool Muted
+    {
+        get { _volume.GetMute(out var muted); return muted; }
+        set => _volume.SetMute(value, ref _source);
+    }
+
+    // Whether the device is muted, and its volume in steps of 10%, from 0 to 10.
+    public (bool Muted, int Step) State => (Muted, StepOf(Percent / 100f));
+    static int StepOf(float level) => (int)Math.Round(level * 10);
+
+    // Calls "changed" when that state changes, by any program. It is called on
+    // one of Windows' own threads and must return at once.
+    public void Watch(Action changed)
+    {
+        _last = State;
+        _changed = changed;
+        Marshal.ThrowExceptionForHR(_volume.RegisterControlChangeNotify(this));
+    }
+
+    // Windows also reports every small volume change; only full steps are passed on.
+    void IAudioEndpointVolumeCallback.OnNotify(IntPtr details)
+    {
+        // The details start with a 16-byte ID, then whether it is muted, then the volume from 0 to 1.
+        var now = (Marshal.ReadInt32(details, 16) != 0, StepOf(BitConverter.Int32BitsToSingle(Marshal.ReadInt32(details, 20))));
+        if (now == _last) return;
+        _last = now;
+        _changed?.Invoke();
+    }
+
+    public void Dispose()
+    {
+        if (_changed != null) _volume.UnregisterControlChangeNotify(this);
+        Marshal.ReleaseComObject(_volume);
+    }
+}
+
+// Follows the volume of the device in use, also when another device is chosen.
+public class VolumeWatch(Action changed) : IDisposable
+{
+    string? _id;
+    DeviceVolume? _volume;
+
+    // Returns the state of the given device, and watches that one from now on.
+    public (bool Muted, int Step) Read(string? id)
+    {
+        if (id != _id)
+        {
+            Dispose();
+            _volume = id == null ? null : DeviceVolume.Open(id);
+            _volume?.Watch(changed);
+            _id = id;
+        }
+        return _volume?.State ?? (false, 10);
+    }
+
+    public void Dispose()
+    {
+        _volume?.Dispose();
+        (_volume, _id) = (null, null);
+    }
+}

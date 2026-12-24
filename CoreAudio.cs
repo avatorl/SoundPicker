@@ -1,0 +1,187 @@
+// The Windows sound system's own interfaces, described so that C# can call them.
+// Nothing here makes decisions; AudioDevices.cs uses these definitions.
+// The order of methods inside each interface must match Windows exactly, so
+// unused methods are kept as placeholders (named "Unused...").
+
+using System.Runtime.InteropServices;
+
+namespace SoundPicker;
+
+// Output = speakers and headphones, Input = microphones.
+public enum Flow { Output = 0, Input = 1 }
+
+// Windows keeps a separate default device for each of these purposes.
+public enum Role { Console = 0, Multimedia = 1, Communications = 2 }
+
+// Whether Windows can currently use a device. "Unplugged" is also what a paired
+// Bluetooth device reports when it is not connected.
+[Flags]
+public enum DeviceState { Active = 1, Disabled = 2, NotPresent = 4, Unplugged = 8 }
+
+// The address of one property (such as a name) in a device's property list.
+[StructLayout(LayoutKind.Sequential)]
+public struct PropertyKey(string group, int id)
+{
+    public Guid Group = new(group);
+    public int Id = id;
+}
+
+// A value of varying type, as returned by a device's property list.
+[StructLayout(LayoutKind.Sequential)]
+public struct PropVariant
+{
+    public ushort Type;
+    public ushort Reserved1, Reserved2, Reserved3;
+    public IntPtr Pointer;
+    public IntPtr Extra;
+}
+
+// A request addressed directly to a sound driver.
+[StructLayout(LayoutKind.Sequential)]
+public struct KsProperty
+{
+    public Guid Set;
+    public uint Id;
+    public uint Flags;
+}
+
+[ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")]
+public class MMDeviceEnumerator { }
+
+[ComImport, Guid("870AF99C-171D-4F9E-AF0D-E63DF40C2BC9")]
+public class PolicyConfigClient { }
+
+// Finds sound devices.
+[ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IMMDeviceEnumerator
+{
+    void EnumAudioEndpoints(Flow flow, DeviceState states, out IMMDeviceCollection devices);
+    [PreserveSig] int GetDefaultAudioEndpoint(Flow flow, Role role, out IMMDevice? device);
+    [PreserveSig] int GetDevice([MarshalAs(UnmanagedType.LPWStr)] string id, out IMMDevice? device);
+    [PreserveSig] int RegisterEndpointNotificationCallback(IMMNotificationClient client);
+    [PreserveSig] int UnregisterEndpointNotificationCallback(IMMNotificationClient client);
+}
+
+// Windows calls these when something about the sound devices changes.
+[ComImport, Guid("7991EEC9-7E89-4D85-8390-6C703CEC60C0"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IMMNotificationClient
+{
+    void OnDeviceStateChanged([MarshalAs(UnmanagedType.LPWStr)] string id, DeviceState state);
+    void OnDeviceAdded([MarshalAs(UnmanagedType.LPWStr)] string id);
+    void OnDeviceRemoved([MarshalAs(UnmanagedType.LPWStr)] string id);
+    void OnDefaultDeviceChanged(Flow flow, Role role, [MarshalAs(UnmanagedType.LPWStr)] string? id);
+    void OnPropertyValueChanged([MarshalAs(UnmanagedType.LPWStr)] string id, PropertyKey key);
+}
+
+[ComImport, Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IMMDeviceCollection
+{
+    void GetCount(out uint count);
+    void Item(uint index, out IMMDevice device);
+}
+
+[ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IMMDevice
+{
+    [PreserveSig] int Activate(ref Guid iid, int context, IntPtr parameters, [MarshalAs(UnmanagedType.IUnknown)] out object? result);
+    void OpenPropertyStore(int access, out IPropertyStore store);
+    void GetId([MarshalAs(UnmanagedType.LPWStr)] out string id);
+    void GetState(out DeviceState state);
+}
+
+[ComImport, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IPropertyStore
+{
+    void UnusedGetCount(out uint count);
+    void UnusedGetAt(uint index, out PropertyKey key);
+    [PreserveSig] int GetValue(ref PropertyKey key, out PropVariant value);
+}
+
+// Shows how a sound device is wired to the driver behind it.
+[ComImport, Guid("2A07407E-6497-4A18-9787-32F79BD0D98F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IDeviceTopology
+{
+    void UnusedGetConnectorCount(out uint count);
+    void GetConnector(uint index, out IConnector connector);
+}
+
+[ComImport, Guid("9C2C4058-23F5-41DE-877A-DF3AF236A09E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IConnector
+{
+    void UnusedGetType(out int type);
+    void UnusedGetDataFlow(out int flow);
+    void UnusedConnectTo(IConnector other);
+    void UnusedDisconnect();
+    void UnusedIsConnected(out int connected);
+    void UnusedGetConnectedTo(out IConnector other);
+    void UnusedGetConnectorIdConnectedTo([MarshalAs(UnmanagedType.LPWStr)] out string id);
+    void GetDeviceIdConnectedTo([MarshalAs(UnmanagedType.LPWStr)] out string id);
+}
+
+// Windows calls this when the volume of a device changes or it is muted.
+[ComImport, Guid("657804FA-D6AD-4496-8A60-352752AF4F89"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IAudioEndpointVolumeCallback
+{
+    void OnNotify(IntPtr details);
+}
+
+// Reads and changes the volume of one device.
+[ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IAudioEndpointVolume
+{
+    [PreserveSig] int RegisterControlChangeNotify(IAudioEndpointVolumeCallback client);
+    [PreserveSig] int UnregisterControlChangeNotify(IAudioEndpointVolumeCallback client);
+    void Unused3(); void Unused4();
+    void SetMasterVolumeLevelScalar(float level, ref Guid source);
+    void Unused5();
+    void GetMasterVolumeLevelScalar(out float level);
+    void Unused6(); void Unused7(); void Unused8(); void Unused9();
+    void SetMute([MarshalAs(UnmanagedType.Bool)] bool muted, ref Guid source);
+    void GetMute([MarshalAs(UnmanagedType.Bool)] out bool muted);
+}
+
+// Sends requests straight to a sound driver.
+[ComImport, Guid("28F54685-06FD-11D2-B27A-00A0C9223196"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IKsControl
+{
+    [PreserveSig] int KsProperty(ref KsProperty property, uint length, IntPtr data, uint dataLength, out uint returned);
+}
+
+// Changes the default sound device. Microsoft doesn't document this interface, but
+// Windows offers no official way to do it and sound-switching tools commonly use this.
+[ComImport, Guid("F8679F50-850A-41CF-9C72-430F290290C8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IPolicyConfig
+{
+    void Unused1(); void Unused2(); void Unused3(); void Unused4(); void Unused5();
+    void Unused6(); void Unused7(); void Unused8(); void Unused9(); void Unused10();
+    [PreserveSig] int SetDefaultEndpoint([MarshalAs(UnmanagedType.LPWStr)] string id, Role role);
+}
+
+// Other Windows functions the program uses.
+public static class Native
+{
+    // Tells Windows that any way of running the requested object is fine.
+    public const int AnyContext = 23;
+
+    [DllImport("ole32.dll")]
+    public static extern int PropVariantClear(ref PropVariant value);
+
+    // Finds a Bluetooth radio that is switched on; fails if there is none.
+    [DllImport("bluetoothapis.dll", SetLastError = true)]
+    public static extern IntPtr BluetoothFindFirstRadio(ref int parameters, out IntPtr radio);
+
+    [DllImport("bluetoothapis.dll")]
+    public static extern bool BluetoothFindRadioClose(IntPtr search);
+
+    [DllImport("kernel32.dll")]
+    public static extern bool CloseHandle(IntPtr handle);
+
+    [DllImport("user32.dll")]
+    public static extern bool SetForegroundWindow(IntPtr window);
+
+    [DllImport("user32.dll")]
+    public static extern bool DestroyIcon(IntPtr icon);
+
+    [DllImport("dwmapi.dll")]
+    public static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
+}
