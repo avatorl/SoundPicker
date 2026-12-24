@@ -25,6 +25,7 @@ public class TrayApp : ApplicationContext
         public bool Busy;             // a connection request is being sent right now
         public bool ToldBluetoothOff;
         public bool GaveUpTrying;     // stopped asking, but still switches if the device appears
+        public bool Dropped;          // was in use and disconnected by itself; it doesn't get the start volume again
         public DateTime? ConnectedAt;
         // The defaults of the other kind (microphones when a speaker was chosen, and vice versa).
         public readonly Dictionary<Role, string> OtherDefaults = [];
@@ -41,6 +42,13 @@ public class TrayApp : ApplicationContext
     readonly VolumeWatch _soundVolume, _micVolume; // follow the volume of the two devices in use
     DeviceWatcher? _watcher; // nothing if Windows sound isn't ready yet
     HotKeys? _hotKeys;       // nothing while switched off
+    VolumeKeys? _volumeKeys; // nothing while switched off
+    VolumeBar? _volumeBar;   // created when it is first needed
+    readonly VolumePopup _windowsPopup = new(); // hides the volume popup of Windows
+    readonly SilentDrop _drop; // keeps the PC silent when Bluetooth headphones disconnect
+    // Runs once after the sound has come back, before the devices muted meanwhile are turned on again.
+    readonly System.Windows.Forms.Timer _release = new() { Interval = 3000 };
+    long _reportedAt;        // when Windows last reported a change, to log how fast the reaction was
     string? _problem;        // shown at the top of the menu until the next choice
     int _changeReported;     // 1 while a reported change still has to be handled
     DevicesWindow? _devicesWindow;
@@ -57,7 +65,8 @@ public class TrayApp : ApplicationContext
 
     public TrayApp(EventWaitHandle openRequested)
     {
-        _soundVolume = new VolumeWatch(ReportChange);
+        _drop = new SilentDrop(muted => { _settings.Silenced = [.. muted]; _settings.Save(); });
+        _soundVolume = new VolumeWatch(ReportChange, () => _settings.UseVolumeSteps, HeadphoneButtonPressed);
         _micVolume = new VolumeWatch(ReportChange);
         _ = _menu.Handle; // creates the menu window now, so other threads can hand work to it
         _menu.Opened += (_, _) => RoundCorners(_menu);
@@ -69,10 +78,18 @@ public class TrayApp : ApplicationContext
         };
         _menuRefresh.Tick += (_, _) => RefreshMenu();
         _timer.Tick += (_, _) => Guarded(CheckWaiting);
+        _release.Tick += (_, _) => { _release.Stop(); Guarded(() => _drop.Release()); };
 
+        // Turns on devices that were still muted when the PC was switched off, and notes the device in use.
+        Guarded(() =>
+        {
+            _drop.EndEarlier(_settings.Silenced);
+            if (_settings.StaySilent) _drop.Check(DateTime.UtcNow);
+        });
         UpdateIcon();
         StartWatching();
         if (_settings.UseHotKeys) _hotKeys = new HotKeys(HotKeyPressed);
+        if (_settings.UseVolumeSteps) _volumeKeys = new VolumeKeys(VolumeKeyPressed);
         _tray.MouseUp += (_, e) => { if (e.Button is MouseButtons.Left or MouseButtons.Right) Guarded(OpenMenu); };
         _tray.MouseMove += (_, _) => Guarded(UpdateTooltip);
         _tray.Text = "Sound Picker";
@@ -95,6 +112,7 @@ public class TrayApp : ApplicationContext
     void ReportChange()
     {
         if (Interlocked.Exchange(ref _changeReported, 1) == 1) return;
+        _reportedAt = Environment.TickCount64;
         try { _menu.BeginInvoke(() => Guarded(HandleChange)); }
         catch (InvalidOperationException) { Interlocked.Exchange(ref _changeReported, 0); } // the program is closing
     }
@@ -103,11 +121,43 @@ public class TrayApp : ApplicationContext
     void HandleChange()
     {
         Interlocked.Exchange(ref _changeReported, 0);
+        if (_settings.StaySilent) CheckDropped(); // first, so that as little as possible is heard
         if (_waiting.Count > 0) CheckWaiting();
         else UpdateIcon();
         RefreshMenu();
         // Follows a microphone (or speaker) that the user picked elsewhere in the meantime.
-        foreach (var w in _waiting.Values.Where(w => w.ConnectedAt == null)) RememberOtherDefaults(w);
+        foreach (var w in _waiting.Values.Where(w => w is { ConnectedAt: null, Dropped: false })) RememberOtherDefaults(w);
+    }
+
+    // Keeps the PC silent if the Bluetooth headphones or speaker in use have just disconnected,
+    // and waits for them to come back.
+    void CheckDropped()
+    {
+        switch (_drop.Check(DateTime.UtcNow))
+        {
+            case DropEvent.Disconnected:
+                Log.Write($"'{_drop.Dropped!.Name}' disconnected; the sound was turned off {Environment.TickCount64 - _reportedAt} ms after Windows reported it");
+                // If the user is already waiting for another device, that one still counts.
+                _waiting.TryAdd(Flow.Output, new Waiting(_drop.Dropped) { GaveUpTrying = true, Dropped = true });
+                break;
+            case DropEvent.OtherChosen: // in the Windows settings, for example
+                StopWaitingForDropped();
+                ReleaseSoon();
+                break;
+        }
+    }
+
+    // Starts the short wait again if devices are still muted after the sound has moved elsewhere.
+    void ReleaseSoon()
+    {
+        _release.Stop();
+        if (_drop.MustRelease) _release.Start();
+    }
+
+    // The headphones that disconnected are no longer awaited, because another device was chosen.
+    void StopWaitingForDropped()
+    {
+        if (_waiting.TryGetValue(Flow.Output, out var w) && w.Dropped) _waiting.Remove(Flow.Output);
     }
 
     // Runs an action so that a sound-system hiccup gives a message instead of a crash.
@@ -163,13 +213,57 @@ public class TrayApp : ApplicationContext
         else ChooseByNumber(number);
     });
 
-    // Handles Alt+~: turns the sound of the output in use off or on.
+    // Handles Alt+~ and the mute key: turns the sound of the output in use off or on.
     void SwitchMute()
     {
         if (AudioDevices.GetDefault(Flow.Output) is not { } id) return;
         using var volume = DeviceVolume.Open(id);
         if (volume == null) return;
         volume.Muted = !volume.Muted;
+        ShowVolumeBar(id, volume.Percent, volume.Muted);
+    }
+
+    // Handles the volume keys: moves the output in use to the next level, or switches its sound off or on.
+    // As in Windows, volume up also ends muting.
+    void VolumeKeyPressed(Keys key) => Guarded(() =>
+    {
+        if (key == Keys.VolumeMute) { SwitchMute(); return; }
+        var up = key == Keys.VolumeUp;
+        if (AudioDevices.GetDefault(Flow.Output) is not { } id) return;
+        using var volume = DeviceVolume.Open(id);
+        if (volume == null) return;
+        var level = VolumeKeys.NextLevel(volume.Percent, up);
+        volume.Percent = level;
+        if (up && volume.Muted) volume.Muted = false;
+        ShowVolumeBar(id, level, volume.Muted);
+    });
+
+    // Windows calls this when a button on Bluetooth headphones changed the volume. The work is passed
+    // on to the main thread: corrects the volume, and shows the bar instead of the Windows popup.
+    void HeadphoneButtonPressed(int level)
+    {
+        _windowsPopup.HideForNow(); // first, because Windows is about to show it
+        try
+        {
+            _menu.BeginInvoke(() => Guarded(() =>
+            {
+                if (AudioDevices.GetDefault(Flow.Output) is not { } id || id != _outputInUse) return;
+                using var volume = DeviceVolume.Open(id);
+                if (volume == null) return;
+                volume.Percent = level;
+                ShowVolumeBar(id, level, volume.Muted);
+            }));
+        }
+        catch (InvalidOperationException) { } // the program is closing
+    }
+
+    // Shows the volume of the output in use on the screen for a moment, if the user wants the larger steps and bar.
+    void ShowVolumeBar(string id, int percent, bool muted)
+    {
+        if (!_settings.UseVolumeSteps) return;
+        if (id != _outputInUse) UpdateIcon(); // finds out what kind of device this is
+        _volumeBar ??= new VolumeBar();
+        _volumeBar.ShowVolume(_outputKind, percent, muted);
     }
 
     // Handles Alt+1 to Alt+9: the same devices, in the same order, as the numbers in the menu.
@@ -278,8 +372,18 @@ public class TrayApp : ApplicationContext
         var hotKeys = new ToolStripMenuItem("Alt+1 to Alt+9 and Alt+~ (mute) in all programs" + taken) { Checked = _hotKeys != null };
         hotKeys.Click += (_, _) => Guarded(SwitchHotKeys);
         options.DropDownItems.Add(hotKeys);
+        var volumeKeys = new ToolStripMenuItem("Volume keys and headphone buttons in larger steps (0, 10, 20 … 100%)"
+            + (_volumeKeys?.Taken == true ? "  (used by another program)" : "")) { Checked = _volumeKeys != null };
+        volumeKeys.Click += (_, _) => Guarded(SwitchVolumeKeys);
+        options.DropDownItems.Add(volumeKeys);
+        var staySilent = new ToolStripMenuItem("Stay silent when Bluetooth headphones or speakers disconnect") { Checked = _settings.StaySilent };
+        staySilent.Click += (_, _) => Guarded(SwitchStaySilent);
+        options.DropDownItems.Add(staySilent);
         options.DropDownItems.Add("Windows sound settings", null, (_, _) => Guarded(() =>
             Process.Start(new ProcessStartInfo("ms-settings:sound") { UseShellExecute = true })));
+        // The version opens the GitHub page; it is grey if there is no page to open.
+        options.DropDownItems.Add(new ToolStripMenuItem($"Version {AppInfo.Version}", null, (_, _) => Guarded(AppInfo.OpenRepository))
+            { Enabled = AppInfo.RepositoryUrl != null });
         options.DropDownItems.Add("Exit", null, (_, _) => ExitThread());
         options.DropDownOpened += (_, _) => RoundCorners(options.DropDown);
         return options;
@@ -291,6 +395,35 @@ public class TrayApp : ApplicationContext
         _settings.UseHotKeys = _hotKeys == null;
         _hotKeys?.Dispose();
         _hotKeys = _settings.UseHotKeys ? new HotKeys(HotKeyPressed) : null;
+        SaveOption();
+    }
+
+    // Turns the larger steps of the volume keys and headphone buttons on or off.
+    void SwitchVolumeKeys()
+    {
+        _settings.UseVolumeSteps = _volumeKeys == null;
+        _volumeKeys?.Dispose();
+        _volumeKeys = _settings.UseVolumeSteps ? new VolumeKeys(VolumeKeyPressed) : null;
+        SaveOption();
+    }
+
+    // Turns staying silent after a disconnection on or off. Turning it off also ends a silence.
+    void SwitchStaySilent()
+    {
+        _settings.StaySilent = !_settings.StaySilent;
+        if (_settings.StaySilent) _drop.Check(DateTime.UtcNow);
+        else
+        {
+            _drop.End();
+            StopWaitingForDropped();
+            UpdateIcon();
+        }
+        SaveOption();
+    }
+
+    // Saves a changed option, and says so in the menu if that fails.
+    void SaveOption()
+    {
         if (!_settings.Save()) Report($"Your last option could not be saved and is lost when Sound Picker closes. Details are in {Log.FilePath}");
     }
 
@@ -340,10 +473,15 @@ public class TrayApp : ApplicationContext
     }
 
     // Makes a device the one in use. Returns whether Windows accepted it.
-    bool SwitchTo(AudioDevice device)
+    bool SwitchTo(AudioDevice device, bool keepVolume = false)
     {
         var ok = AudioDevices.SetDefault(device.Id);
-        if (ok && device.Flow == Flow.Output) SetStartVolume(device);
+        if (ok && device.Flow == Flow.Output)
+        {
+            if (!keepVolume) SetStartVolume(device);
+            if (_settings.StaySilent) _drop.Chosen(device.Id);
+            ReleaseSoon();
+        }
         Log.Write($"Switch {device.Flow} to '{device.Name}': {(ok ? "done" : "refused by Windows")}");
         if (!ok) Report($"Windows did not allow switching to {device.Name}. Try again, or use Windows sound settings.");
         _tooltipRead = default;
@@ -411,7 +549,7 @@ public class TrayApp : ApplicationContext
                 w.ConnectedAt = DateTime.UtcNow;
                 _problem = null;
                 Log.Write($"'{w.Device.Name}' became available {(w.ConnectedAt - w.Chosen).Value.TotalMilliseconds:0} ms after it was chosen");
-                if (!SwitchTo(w.Device)) { _waiting.Remove(w.Device.Flow); continue; }
+                if (!SwitchTo(w.Device, w.Dropped)) { _waiting.Remove(w.Device.Flow); continue; }
                 RestoreOtherDefaults(w);
             }
             else if (active)
@@ -499,7 +637,7 @@ public class TrayApp : ApplicationContext
 
         // While a chosen device is awaited, the icon shows that one instead of the one in use.
         var awaited = _waiting.Values.Where(w => w.ConnectedAt == null).OrderBy(w => w.Device.Flow).FirstOrDefault();
-        var status = awaited != null ? (awaited.GaveUpTrying && awaited.Device.IsBluetooth ? IconStatus.NoAnswer : IconStatus.Connecting)
+        var status = awaited != null ? (awaited is { GaveUpTrying: true, Dropped: false, Device.IsBluetooth: true } ? IconStatus.NoAnswer : IconStatus.Connecting)
             : _outputInUse == null ? IconStatus.NoDevice : IconStatus.InUse;
         var kind = awaited?.Device.Flow == Flow.Output ? _settings.KindOf(awaited.Device) : _outputKind;
 
@@ -537,6 +675,11 @@ public class TrayApp : ApplicationContext
         _soundVolume.Dispose();
         _micVolume.Dispose();
         _hotKeys?.Dispose();
+        _volumeKeys?.Dispose();
+        _volumeBar?.Dispose();
+        _windowsPopup.Dispose();
+        _release.Stop();
+        _drop.End(); // no device may stay muted when nothing is left to turn it on again
         _tray.Visible = false; // otherwise a dead icon lingers in the tray
         _tray.Dispose();
         base.ExitThreadCore();

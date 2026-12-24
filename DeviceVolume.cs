@@ -10,6 +10,9 @@ public class DeviceVolume : IDisposable, IAudioEndpointVolumeCallback
     readonly IAudioEndpointVolume _volume;
     Guid _source = Guid.Empty; // Windows lets a program sign its changes; not needed here
     Action? _changed; // called when the state below changes; nothing if nobody is watching
+    Func<bool>? _stepsWanted; // whether presses of headphone buttons should be corrected
+    Action<int>? _correct; // receives the level that a press should lead to
+    HeadphoneSteps? _steps;
     (bool Muted, int Step) _last;
 
     DeviceVolume(IAudioEndpointVolume volume) => _volume = volume;
@@ -46,19 +49,27 @@ public class DeviceVolume : IDisposable, IAudioEndpointVolumeCallback
     static int StepOf(float level) => (int)Math.Round(level * 10);
 
     // Calls "changed" when that state changes, by any program. It is called on
-    // one of Windows' own threads and must return at once.
-    public void Watch(Action changed)
+    // one of Windows' own threads and must return at once. The same goes for "correct", which is
+    // called when a button on Bluetooth headphones was pressed and "stepsWanted" says yes.
+    public void Watch(Action changed, Func<bool>? stepsWanted = null, Action<int>? correct = null)
     {
         _last = State;
+        (_stepsWanted, _correct, _steps) = (stepsWanted, correct, new HeadphoneSteps(Percent));
         _changed = changed;
         Marshal.ThrowExceptionForHR(_volume.RegisterControlChangeNotify(this));
     }
 
-    // Windows also reports every small volume change; only full steps are passed on.
+    // Windows also reports every small volume change; only full steps are passed on to "changed".
     void IAudioEndpointVolumeCallback.OnNotify(IntPtr details)
     {
         // The details start with a 16-byte ID, then whether it is muted, then the volume from 0 to 1.
-        var now = (Marshal.ReadInt32(details, 16) != 0, StepOf(BitConverter.Int32BitsToSingle(Marshal.ReadInt32(details, 20))));
+        var level = BitConverter.Int32BitsToSingle(Marshal.ReadInt32(details, 20));
+        if (_correct != null)
+        {
+            var fromBluetooth = Marshal.PtrToStructure<Guid>(details) == HeadphoneSteps.Bluetooth;
+            if (_steps!.Read(level * 100, fromBluetooth, _stepsWanted!(), Environment.TickCount64) is { } better) _correct(better);
+        }
+        var now = (Marshal.ReadInt32(details, 16) != 0, StepOf(level));
         if (now == _last) return;
         _last = now;
         _changed?.Invoke();
@@ -72,7 +83,7 @@ public class DeviceVolume : IDisposable, IAudioEndpointVolumeCallback
 }
 
 // Follows the volume of the device in use, also when another device is chosen.
-public class VolumeWatch(Action changed) : IDisposable
+public class VolumeWatch(Action changed, Func<bool>? stepsWanted = null, Action<int>? correct = null) : IDisposable
 {
     string? _id;
     DeviceVolume? _volume;
@@ -84,7 +95,7 @@ public class VolumeWatch(Action changed) : IDisposable
         {
             Dispose();
             _volume = id == null ? null : DeviceVolume.Open(id);
-            _volume?.Watch(changed);
+            _volume?.Watch(changed, stepsWanted, correct);
             _id = id;
         }
         return _volume?.State ?? (false, 10);

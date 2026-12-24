@@ -55,7 +55,7 @@ The shape shows the kind of device: headphones, loudspeaker, or screen. The colo
 | Colour | Meaning |
 | --- | --- |
 | Green | The device is in use. The lower the volume, the paler the green |
-| Yellow | Connecting to the device you chose, or waiting for you to plug it in or turn on Bluetooth |
+| Yellow | Connecting to the device you chose, or waiting for you to plug it in or turn on Bluetooth, or for headphones that disconnected to come back |
 | Red | The device didn't answer. It will still be used if it connects later |
 | Grey, without a symbol | There is no sound device |
 
@@ -66,6 +66,26 @@ A line across the icon means that the sound is off. A red ring around it means t
 Each section of the menu has a volume slider for the device in use: one for sound, one for the microphone. Drag it, or point at it and turn the mouse wheel. Click the symbol on the left to mute or unmute.
 
 When you choose a speaker or headphones, the sound is turned on and the volume is set to 75% for headphones or 25% for speakers and TVs, even if that device was already in use. You can change both numbers at the bottom of the **Settings** window. Microphone volume is never changed by switching.
+
+### Larger volume steps
+
+This is off at first. To turn it on, tick **Volume keys and headphone buttons in larger steps** under **Options**.
+
+The volume keys on your keyboard then move in larger steps than usual: 0, 10, 20, 30 and so on to 100%. The mute key turns the sound off and on. For these keys and **Alt+~**, a bar near the bottom of the main screen shows the device's icon and the volume, and disappears by itself. At 0 the icon is crossed out and the bar says "off".
+
+To get the normal Windows steps of 2 back, untick the option. The normal steps also return when you exit Sound Picker. The Windows volume slider is not affected.
+
+The volume buttons on Bluetooth headphones use the same steps, and the bar replaces the Windows volume popup. This works with headphones that share their volume with Windows. Some headphones keep it to themselves; then Windows and Sound Picker don't notice the buttons. The headphone buttons were tested with a couple of headphone models only, so they may behave differently with yours.
+
+## Stay silent when headphones disconnect
+
+When Bluetooth headphones disconnect, for example because the battery is empty, Windows moves the sound to another device, such as your speakers. To keep the PC silent instead, tick **Stay silent when Bluetooth headphones or speakers disconnect** under **Options**. This is off at first.
+
+Sound Picker then mutes the device that Windows picked, and the icon turns yellow while it waits. When the headphones connect again, the sound goes back to them, and a few seconds later the other device is no longer muted. To use another device in the meantime, choose it in the menu.
+
+- You may hear a very short sound from the other device, because Sound Picker can only react after Windows has switched.
+- Switching the headphones off yourself has the same effect as an empty battery.
+- Music or videos may keep playing without sound. Microphones are not affected.
 
 ## Choose which devices you see
 
@@ -83,7 +103,10 @@ The **Options** line at the bottom of the menu lets you:
 
 - start Sound Picker with Windows
 - turn the Alt key shortcuts on or off
+- choose between larger steps and the normal Windows steps for the volume keys and headphone buttons
+- keep the PC silent when Bluetooth headphones or speakers disconnect
 - open the Windows sound settings
+- see the version, and click it to open this page
 - exit
 
 Starting `SoundPicker.exe` again while it is running opens the menu, so you can also use a shortcut or a hotkey.
@@ -123,12 +146,19 @@ dotnet publish -c Release -r win-x64 --self-contained -p:PublishSingleFile=true 
 | `DevicesWindow.cs` | Settings window: which devices to show, and their volume when chosen |
 | `DeviceVolume.cs` | Reads, changes and follows a device's volume |
 | `VolumeSlider.cs` | Volume sliders in the menu |
+| `VolumeKeys.cs` | Larger steps for the volume keys |
+| `HeadphoneSteps.cs` | The same steps for the buttons on Bluetooth headphones |
+| `VolumePopup.cs` | Hides the Windows volume popup when headphone buttons are used |
+| `SilentDrop.cs` | Keeps the PC silent when a Bluetooth device disconnects |
+| `VolumeBar.cs` | The volume bar on the screen |
+| `AppInfo.cs` | Version number and link to this page |
 | `CoreAudio.cs` | Definitions of the Windows sound interfaces |
 | `MenuLook.cs` | Tray icons, and light and dark menu appearance |
 | `Settings.cs` | Saved choices, starting with Windows, log file |
 
 - **Connecting** uses the documented driver request [`KSPROPERTY_ONESHOT_RECONNECT`](https://learn.microsoft.com/windows-hardware/drivers/audio/ksproperty-oneshot-reconnect).
 - **Switching** uses `IPolicyConfig`, an interface Microsoft doesn't document. Windows has no official alternative, so a future Windows update could break it.
+- **Headphone buttons** are recognised by an undocumented mark that Windows puts on volume changes from Bluetooth devices. The Windows volume popup is found by its window type and size, because Windows has no official way to hide it. A Windows update could break either; volume keys would still work.
 - **Settings** are in `%APPDATA%\SoundPicker\settings.json`.
 - **The log** is in `%LOCALAPPDATA%\SoundPicker\log.txt`.
 

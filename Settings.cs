@@ -5,7 +5,7 @@ using Microsoft.Win32;
 
 namespace SoundPicker;
 
-// The user's choices: devices to show, corrected device types, start volumes and shortcuts.
+// The user's choices: devices to show, corrected device types, start volumes, shortcuts and volume keys.
 public class Settings
 {
     static readonly string FilePath = Path.Combine(
@@ -19,6 +19,16 @@ public class Settings
 
     // Whether Alt+1 to Alt+9 (switch devices) and Alt+~ (mute) work in every program.
     public bool UseHotKeys { get; set; } = true;
+
+    // Whether the volume keys and headphone buttons move in larger steps (0, 10, 20 ... 100%) and show the volume bar.
+    // Off until the user asks for it, because people don't expect this program to change those keys.
+    public bool UseVolumeSteps { get; set; }
+
+    // Whether the PC stays silent when a Bluetooth device in use disconnects by itself. Off until the user asks for it.
+    public bool StaySilent { get; set; }
+
+    // IDs of devices that are muted for that reason right now.
+    public List<string> Silenced { get; set; } = [];
 
     // The volume, in percent, that a device gets when it is chosen. Values outside 1 to 100,
     // for example from a hand-edited file, are brought back into that range.
