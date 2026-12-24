@@ -184,6 +184,21 @@ class MenuRenderer(MenuColors colors) : ToolStripProfessionalRenderer(colors)
     }
 }
 
+// A menu line with a submenu that always opens on the same screen as the menu. Without this, it can
+// jump to a monitor placed below or beside, because Windows Forms uses the screen with the most room.
+class SubmenuItem(string text) : ToolStripMenuItem(text)
+{
+    protected override Point DropDownLocation => Owner == null ? base.DropDownLocation
+        : Place(Owner.RectangleToScreen(Bounds), Owner.Bounds, DropDown.GetPreferredSize(Size.Empty), Screen.FromControl(Owner).WorkingArea);
+
+    // To the right of the menu, or to the left if there is no room, and moved up as far as needed.
+    internal static Point Place(Rectangle line, Rectangle menu, Size size, Rectangle screen)
+    {
+        var x = menu.Right + size.Width <= screen.Right ? menu.Right : menu.Left - size.Width;
+        return new(Math.Max(screen.Left, x), Math.Max(screen.Top, Math.Min(line.Top, screen.Bottom - size.Height)));
+    }
+}
+
 // A menu whose lines can also be chosen with the number keys 1 to 9.
 class NumberMenu : ContextMenuStrip
 {

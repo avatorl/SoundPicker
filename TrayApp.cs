@@ -364,7 +364,7 @@ public class TrayApp : ApplicationContext
     // Builds the "Options" submenu.
     ToolStripMenuItem OptionsItem()
     {
-        var options = new ToolStripMenuItem("Options");
+        var options = new SubmenuItem("Options");
         var autostart = new ToolStripMenuItem("Start with Windows") { Checked = Autostart.IsOn };
         autostart.Click += (_, _) => Guarded(() => Autostart.Set(!Autostart.IsOn));
         options.DropDownItems.Add(autostart);
