@@ -17,7 +17,7 @@ public class DevicesWindow : Form
     {
         Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(10),
         Text = "Tick the devices you want to see when you click the tray icon. Changes are saved at once.\n"
-            + "Wrong icon? Right-click a speaker or headphones to change its type."
+            + "Wrong type (icon)? Right-click a speaker or headphones to change it."
     };
     bool _loading = true;
 

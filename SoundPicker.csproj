@@ -16,7 +16,7 @@
     <DebugType>none</DebugType>
     <AssemblyTitle>Sound Picker</AssemblyTitle>
     <Product>Sound Picker</Product>
-    <Version>1.0.0</Version>
+    <Version>1.0.1</Version>
     <Authors>avatorl</Authors>
     <Copyright>Copyright (c) 2026 avatorl</Copyright>
   </PropertyGroup>
