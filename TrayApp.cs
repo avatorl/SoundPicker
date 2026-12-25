@@ -82,7 +82,6 @@ public class TrayApp : ApplicationContext
         _soundVolume = new VolumeWatch(ReportChange, () => _settings.UseVolumeSteps, HeadphoneButtonPressed);
         _micVolume = new VolumeWatch(ReportChange, muteSwitched: MicrophoneSwitched);
         _ = _menu.Handle; // creates the menu window now, so other threads can hand work to it
-        _menu.Opened += (_, _) => RoundCorners(_menu);
         // Ctrl+click on a speaker or headphones leaves the menu open, so that the result can be seen.
         _menu.Closing += (_, e) => e.Cancel = e.CloseReason == ToolStripDropDownCloseReason.ItemClicked
             && Control.ModifierKeys == Keys.Control && _menu.Items.Cast<ToolStripItem>().Any(i => i.Selected && i.Tag is Flow.Output);
@@ -347,8 +346,8 @@ public class TrayApp : ApplicationContext
     void FillMenu(List<AudioDevice> devices, string? output, string? input)
     {
         _menuShows = Summary(devices, output, input);
-        var colors = new MenuColors(Theme.AppsAreLight);
-        _menu.Renderer = new MenuRenderer(colors);
+        var colors = new MenuColors(Theme.WindowsIsLight, _settings.SeeThroughMenu && Theme.GlassIsPossible);
+        _menu.UseLook(colors);
         _menu.SuspendLayout();
         ClearMenu();
         if (_problem != null)
@@ -365,6 +364,9 @@ public class TrayApp : ApplicationContext
         _menu.Items.Add("Windows sound settings", null, (_, _) => Guarded(() =>
             Process.Start(new ProcessStartInfo("ms-settings:sound") { UseShellExecute = true })?.Dispose()));
         _menu.Items.Add("Exit", null, (_, _) => ExitThread());
+        // A little more height for the lines that can be clicked.
+        var space = _menu.LogicalToDeviceUnits(3);
+        foreach (var line in _menu.Items.OfType<ToolStripMenuItem>()) line.Padding = new Padding(line.Padding.Left, space, line.Padding.Right, space);
         _menu.ResumeLayout();
     }
 
@@ -379,7 +381,7 @@ public class TrayApp : ApplicationContext
     }
 
     // Adds a heading, the volume of the device in use, and one line per device.
-    // The device in use has a tick.
+    // The device in use is highlighted.
     void AddSection(string title, List<AudioDevice> devices, Flow flow, string? current,
         Dictionary<string, int> numbers, MenuColors colors)
     {
@@ -391,7 +393,7 @@ public class TrayApp : ApplicationContext
         {
             var isSecond = device.Id == _second?.Id && device.Id != current;
             var hasNumber = numbers.TryGetValue(device.Id, out var number);
-            var item = new ToolStripMenuItem((hasNumber ? $"{number}   " : "     ") + Escape(device.Name))
+            var item = new DeviceItem((hasNumber ? $"{number}   " : "     ") + Escape(device.Name), _settings.KindOf(device))
             {
                 Checked = device.Id == current || (isSecond && device.IsActive),
                 ShortcutKeyDisplayString = Status(device),
@@ -441,7 +443,11 @@ public class TrayApp : ApplicationContext
             () => _volumeKeys != null, SwitchVolumeKeys),
         new(() => "Show an icon on the screen when the microphone is turned off or on (hides the Lenovo popup)", () => ShowsMicrophone,
             () => _settings.ShowMicrophoneIcon = !ShowsMicrophone),
-        new(() => "Stay silent when Bluetooth headphones or speakers disconnect", () => _settings.StaySilent, SwitchStaySilent)
+        new(() => "Stay silent when Bluetooth headphones or speakers disconnect", () => _settings.StaySilent, SwitchStaySilent),
+        new(() => "See-through menu and settings window"
+                + (!Theme.GlassIsPossible ? "  (transparency effects are off in Windows, or Windows is too old)"
+                    : Theme.WindowsIsLight ? "  (in light mode only the menu)" : ""),
+            () => _settings.SeeThroughMenu, () => _settings.SeeThroughMenu = !_settings.SeeThroughMenu)
     ];
 
     // Turns the key combinations on or off.
@@ -478,17 +484,12 @@ public class TrayApp : ApplicationContext
     {
         if (_devicesWindow == null)
         {
+            // Light or dark, like the menu. Asked each time, because the user may have changed it.
+            Application.SetColorMode(Theme.WindowsIsLight ? SystemColorMode.Classic : SystemColorMode.Dark);
             _devicesWindow = new DevicesWindow(_settings, () => { _outputInUse = null; UpdateIcon(); }, _pcVolume.Refresh, Options());
             _devicesWindow.FormClosed += (_, _) => _devicesWindow = null; // lets its memory be reused
         }
         _devicesWindow.ShowDevices();
-    }
-
-    // Asks Windows 11 for rounded corners (setting 33, value 2); older versions ignore this.
-    static void RoundCorners(ToolStripDropDown menu)
-    {
-        var round = 2;
-        Native.DwmSetWindowAttribute(menu.Handle, 33, ref round, sizeof(int));
     }
 
     // ---- Switching ----

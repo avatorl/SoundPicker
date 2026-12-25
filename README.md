@@ -25,7 +25,7 @@ It is made for Windows 11 on an ordinary (x64) PC.
 ## How to use it
 
 1. Start Sound Picker. A coloured icon appears near the clock. If you don't see it, click the small **^** arrow there and drag the icon out next to the clock.
-2. Click the icon. The devices in use have a tick.
+2. Click the icon. The devices in use are highlighted and have a coloured bar on the left. The symbol in each line shows the kind of device.
 3. Click a device to use it. It is used for everything: general sound, music and calls.
 
 The list updates by itself while it is open, so you can see devices connect and disconnect.
@@ -48,7 +48,7 @@ Choosing headphones doesn't change your microphone, and the other way round.
 
 ### The same sound on two devices
 
-To hear the same sound on two devices, for example on two headsets, choose the first one as usual. Then open the menu again, hold **Ctrl** and click the second one. It gets a tick and the note "also playing", and the icon near the clock shows a **2**. The menu stays open, so that you can see this; press Esc or click elsewhere to close it. **Ctrl**+click the device again to stop, or another one to use that instead. A normal click on any speaker or headphones also stops it.
+To hear the same sound on two devices, for example on two headsets, choose the first one as usual. Then open the menu again, hold **Ctrl** and click the second one. It is highlighted too and gets the note "also playing", and the icon near the clock shows a **2**. The menu stays open, so that you can see this; press Esc or click elsewhere to close it. **Ctrl**+click the device again to stop, or another one to use that instead. A normal click on any speaker or headphones also stops it.
 
 ![The menu while two devices play the same sound, with a general slider and one for each device](images/menu-two.png)
 
@@ -97,7 +97,7 @@ This is on at first only on Lenovo laptops that have that popup. Elsewhere, tick
 
 ### Bluetooth speakers that are always at full volume
 
-Some Bluetooth speakers ignore the volume that Windows sends them: they are silent at 0% and equally loud at any other level. To fix that, open **Settings…** and click the computer symbol in the speaker's line, in the **Volume on PC** column. The symbol turns blue. The slider, the volume keys and the Windows volume then work as usual.
+Some Bluetooth speakers ignore the volume that Windows sends them: they are silent at 0% and equally loud at any other level. To fix that, open **Settings…** and click the computer symbol in the speaker's line, in the **Volume on PC** column. The symbol gets the accent colour of Windows. The slider, the volume keys and the Windows volume then work as usual.
 
 - Set the knob on the speaker to the loudest level you want. The PC can only go below it.
 - Only the devices you mark are affected. Others, such as your headphones, work as before.
@@ -136,11 +136,24 @@ The lower part of the **Settings** window lets you:
 - choose between larger steps and the normal Windows steps for the volume keys and headphone buttons
 - show an icon on the screen when the microphone is turned off or on
 - keep the PC silent when Bluetooth headphones or speakers disconnect
+- make the menu and the settings window [see-through](#the-look-of-the-menu)
 - see the version, and click it to open this page
 
 At the bottom of the menu, **Windows sound settings** opens that page in Windows, and **Exit** closes Sound Picker.
 
 Starting `SoundPicker.exe` again while it is running opens the menu, so you can also use a shortcut or a hotkey.
+
+## The look of the menu
+
+The menu and the settings window are grey, like the taskbar, and use the accent colour that you chose in Windows. To let what is behind them shine through, blurred as by frosted glass, tick **See-through menu and settings window** in **Settings**. This is off at first. In light mode, only the menu becomes see-through.
+
+![The see-through menu in light and in dark, in front of a colourful background](images/menu-glass.png)
+
+![The see-through settings window in dark mode](images/settings-glass.png)
+
+Sound Picker can be light or dark. Windows has two settings for this, in **Settings > Personalization > Colors**. Sound Picker follows the **Windows mode**, like the taskbar. If you change it while the settings window is open, close that window and open it again.
+
+The see-through look needs Windows 11 version 22H2 or later, with transparency effects switched on in the same place. Otherwise the menu and the window stay solid. Windows may also make them solid to save the battery.
 
 ## Good to know
 
@@ -175,7 +188,7 @@ dotnet publish -c Release -r win-x64 --self-contained -p:PublishSingleFile=true 
 | `DeviceNames.cs` | Renames devices |
 | `HotKeys.cs` | Alt+1 to Alt+9 and Alt+~ in all programs |
 | `DeviceWatcher.cs` | Receives Windows' reports about device changes |
-| `DevicesWindow.cs` | Settings window: which devices to show, their volume when chosen, and the options |
+| `DevicesWindow.cs` | Settings window: which devices to show, their volume when chosen, and the options; light, dark or see-through |
 | `DeviceVolume.cs` | Reads, changes and follows a device's volume |
 | `SoundCopy.cs` | Plays the same sound on a second device |
 | `PcVolume.cs` | Lowers the sound on the PC for Bluetooth speakers that ignore the volume |
@@ -188,7 +201,7 @@ dotnet publish -c Release -r win-x64 --self-contained -p:PublishSingleFile=true 
 | `VolumeBar.cs` | The volume and microphone bar on the screen |
 | `AppInfo.cs` | Version number and link to this page |
 | `CoreAudio.cs` | Definitions of the Windows sound interfaces |
-| `MenuLook.cs` | Tray icons, and light and dark menu appearance |
+| `MenuLook.cs` | Tray icons, and the appearance of the menu: colours, device symbols, transparency and glass |
 | `Settings.cs` | Saved choices, starting with Windows, log file |
 
 - **Connecting** uses the documented driver request [`KSPROPERTY_ONESHOT_RECONNECT`](https://learn.microsoft.com/windows-hardware/drivers/audio/ksproperty-oneshot-reconnect).
@@ -196,6 +209,7 @@ dotnet publish -c Release -r win-x64 --self-contained -p:PublishSingleFile=true 
 - **Headphone buttons** are recognised by an undocumented mark that Windows puts on volume changes from Bluetooth devices. The Windows volume popup is found by its window type and size, because Windows has no official way to hide it. A Windows update could break either; volume keys would still work.
 - **The Lenovo microphone popup** belongs to Lenovo's hotkey software, which also handles the key itself. Sound Picker reacts to the microphone being muted in Windows, and finds the popup by its window type. A Lenovo update could make the popup visible again.
 - **The second device** gets a digital copy of what plays on the first one, through [WASAPI loopback](https://learn.microsoft.com/windows/win32/coreaudio/loopback-recording). No microphone is used, and nothing is stored.
+- **The blur of the see-through menu** is drawn by Windows itself ([`DWMWA_SYSTEMBACKDROP_TYPE`](https://learn.microsoft.com/windows/win32/api/dwmapi/ne-dwmapi-dwmwindowattribute)), only while the menu is open. The settings window uses `SetWindowCompositionAttribute` instead, which Microsoft doesn't document; if a Windows update breaks it, untick the option.
 - **Settings** are in `%APPDATA%\SoundPicker\settings.json`.
 - **The log** is in `%LOCALAPPDATA%\SoundPicker\log.txt`.
 

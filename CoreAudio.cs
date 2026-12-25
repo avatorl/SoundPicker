@@ -234,6 +234,16 @@ public interface IPolicyConfig
     [PreserveSig] int SetDefaultEndpoint([MarshalAs(UnmanagedType.LPWStr)] string id, Role role);
 }
 
+// How far the glass of a window reaches inwards from each edge; -1 means everywhere.
+public struct Margins { public int Left, Right, Top, Bottom; }
+
+// How Windows fills the background of a window: State 4 is glass, 0 is nothing special. The tint holds how strong
+// it is, and its blue, green and red.
+public struct WindowFill { public int State, Flags; public uint Tint; public int Animation; }
+
+// A change to a window, for the undocumented function below. Setting 19 is the background.
+public struct WindowChange { public int Setting; public IntPtr Value; public int Size; }
+
 // Other Windows functions the program uses.
 public static class Native
 {
@@ -268,4 +278,11 @@ public static class Native
 
     [DllImport("dwmapi.dll")]
     public static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
+
+    // Microsoft doesn't document this one. The official glass can't be given a tint of the right strength.
+    [DllImport("user32.dll")]
+    public static extern bool SetWindowCompositionAttribute(IntPtr window, ref WindowChange change);
+
+    [DllImport("dwmapi.dll")]
+    public static extern int DwmExtendFrameIntoClientArea(IntPtr window, ref Margins margins);
 }

@@ -123,6 +123,7 @@ class VolumeSlider : Control
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
+        _colors.FillBack(g, ClientRectangle);
         g.SmoothingMode = SmoothingMode.AntiAlias;
         var middle = Height / 2f;
 
@@ -136,12 +137,12 @@ class VolumeSlider : Control
         };
         using var symbolFont = new Font("Segoe MDL2 Assets", Px(16), GraphicsUnit.Pixel);
         const TextFormatFlags centered = TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding;
-        TextRenderer.DrawText(g, symbol, symbolFont, new Rectangle(Px(6), 0, Px(26), Height), _colors.Text, centered);
+        _colors.DrawText(g, symbol, symbolFont, new Rectangle(Px(6), 0, Px(26), Height), _colors.Text, centered);
 
-        // The part up to the handle is blue, or grey when muted.
+        // The part up to the handle has the accent colour of Windows, or grey when muted.
         var handle = BarLeft + (BarRight - BarLeft) * _percent / 100f;
         using var rest = new Pen(_colors.Line, Px(4)) { StartCap = LineCap.Round, EndCap = LineCap.Round };
-        using var filled = new Pen(_muted ? _colors.Faint : Color.FromArgb(0, 120, 230), Px(4)) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+        using var filled = new Pen(_muted ? _colors.Faint : _colors.Accent, Px(4)) { StartCap = LineCap.Round, EndCap = LineCap.Round };
         g.DrawLine(rest, BarLeft, middle, BarRight, middle);
         if (_percent > 0) g.DrawLine(filled, BarLeft, middle, handle, middle);
         float radius = Px(Focused ? 9 : 8);
@@ -149,7 +150,7 @@ class VolumeSlider : Control
         g.FillEllipse(knob, handle - radius, middle - radius, radius * 2, radius * 2);
         g.FillEllipse(Brushes.White, handle - radius / 2, middle - radius / 2, radius, radius);
 
-        TextRenderer.DrawText(g, _muted ? "muted" : $"{_percent}%", Font,
+        _colors.DrawText(g, _muted ? "muted" : $"{_percent}%", Font,
             new Rectangle(Width - Px(50), 0, Px(48), Height), _colors.Faint, centered);
     }
 

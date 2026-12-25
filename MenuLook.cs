@@ -1,6 +1,7 @@
 // The appearance of the menu and tray icon, following the Windows light or dark theme.
 
 using System.Drawing.Drawing2D;
+using System.Drawing.Text;
 using Microsoft.Win32;
 
 namespace SoundPicker;
@@ -16,15 +17,39 @@ public readonly record struct IconLook(DeviceKind Kind, IconStatus Status, int S
 
 public static class Theme
 {
-    // Whether the user chose the light theme for apps in Windows.
-    public static bool AppsAreLight
+    // Windows has two separate choices of light or dark: one for apps, and one for Windows itself (the taskbar and
+    // what opens from it). Everything in this program follows the second one, so that it all looks the same.
+    public static bool WindowsIsLight => IsOn("SystemUsesLightTheme", false);
+
+    // Whether the menu and the settings window can be made of glass: transparency effects are switched on in Windows (Settings >
+    // Personalization > Colors), and this is Windows 11 22H2 or later. Otherwise they are solid.
+    public static bool GlassIsPossible => OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621) && IsOn("EnableTransparency", true);
+
+    // Reads one of the user's choices about colours. "otherwise" counts if Windows has not stored it.
+    static bool IsOn(string choice, bool otherwise)
     {
-        get
-        {
-            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
-            return key?.GetValue("AppsUseLightTheme") is int value && value != 0;
-        }
+        using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+        return key?.GetValue(choice) is int value ? value != 0 : otherwise;
     }
+
+    // The accent colour that the user chose in Windows, in the shade Windows itself uses on a light or dark
+    // background. Windows keeps eight shades, four bytes each (red, green, blue, unused), from light to dark.
+    public static Color Accent(bool light)
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\Accent");
+        if (key?.GetValue("AccentPalette") is not byte[] { Length: >= 32 } shades) return Color.FromArgb(0, 120, 230);
+        var start = (light ? 4 : 1) * 4;
+        return Color.FromArgb(shades[start], shades[start + 1], shades[start + 2]);
+    }
+
+    // The sign for a kind of device in the Windows icon font "Segoe MDL2 Assets".
+    public static string Symbol(DeviceKind kind) => kind switch
+    {
+        DeviceKind.Headphones => "\uE7F6",
+        DeviceKind.Screen => "\uE7F4",
+        DeviceKind.Microphone => "\uE720",
+        _ => "\uE7F5" // loudspeaker
+    };
 
     // Draws the tray icon: a black shape on a round coloured background, which is easy to see on
     // both dark and light taskbars. The shape shows the kind of device, the colour its status.
@@ -155,7 +180,7 @@ public static class Theme
         g.DrawLine(holder, 5.4f, 14.4f, 10.6f, 14.4f);
     }
 
-    static void FillRounded(Graphics g, Brush brush, float x, float y, float width, float height, float radius)
+    public static void FillRounded(Graphics g, Brush brush, float x, float y, float width, float height, float radius)
     {
         using var path = new GraphicsPath();
         path.AddRoundedRectangle(new RectangleF(x, y, width, height), new SizeF(radius * 2, radius * 2));
@@ -163,48 +188,119 @@ public static class Theme
     }
 }
 
-// Background colours for the menu.
-class MenuColors(bool light) : ProfessionalColorTable
+// The colours of the menu, its sliders and the volume bar: grey, like the taskbar. With "glass", the grey is only a
+// tint, through which a blurred picture of what is behind the menu can be seen.
+class MenuColors(bool light, bool glass = false)
 {
-    public Color Back { get; } = light ? Color.FromArgb(249, 249, 249) : Color.FromArgb(44, 44, 44);
-    public Color Hover { get; } = light ? Color.FromArgb(229, 229, 229) : Color.FromArgb(64, 64, 64);
-    public Color Line { get; } = light ? Color.FromArgb(215, 215, 215) : Color.FromArgb(75, 75, 75);
-    public Color Text { get; } = light ? Color.FromArgb(27, 27, 27) : Color.White;
-    public Color Faint { get; } = light ? Color.FromArgb(96, 96, 96) : Color.FromArgb(175, 175, 175);
+    public bool Light => light;
+    public bool Glass => glass;
+    public Color Back { get; } = light ? Grey(243) : Grey(32);
+    public Color Tint { get; } = light ? Color.FromArgb(200, Grey(243)) : Color.FromArgb(215, Grey(36)); // the first number: how strong
+    public Color Hover { get; } = light ? Color.FromArgb(20, 0, 0, 0) : Color.FromArgb(24, 255, 255, 255);
+    public Color Line { get; } = light ? Grey(glass ? 185 : 215) : Grey(glass ? 100 : 75);
+    public Color Text { get; } = light ? Grey(27) : Color.White;
+    public Color Faint { get; } = light ? Grey(glass ? 75 : 96) : Grey(glass ? 205 : 175);
+    public Color Accent { get; } = Theme.Accent(light);
 
-    public override Color ToolStripDropDownBackground => Back;
-    public override Color ImageMarginGradientBegin => Back;
-    public override Color ImageMarginGradientMiddle => Back;
-    public override Color ImageMarginGradientEnd => Back;
-    public override Color MenuBorder => Line;
-    public override Color MenuItemBorder => Hover;
-    public override Color MenuItemSelected => Hover;
-    public override Color SeparatorDark => Line;
-    public override Color SeparatorLight => Back;
+    // A grey from 0 (black) to 255 (white).
+    public static Color Grey(int brightness) => Color.FromArgb(brightness, brightness, brightness);
+
+    // Fills the background of the menu or of a slider in it.
+    public void FillBack(Graphics g, Rectangle area)
+    {
+        if (!glass) { using var solid = new SolidBrush(Back); g.FillRectangle(solid, area); return; }
+        g.Clear(Color.Transparent); // removes what was drawn before
+        using var tint = new SolidBrush(Tint);
+        g.FillRectangle(tint, area);
+    }
+
+    // Writes text. The usual way gives the sharpest letters but makes holes in glass, so there another way is used.
+    public void DrawText(Graphics g, string? text, Font font, Rectangle area, Color color, TextFormatFlags flags)
+    {
+        if (!glass) { TextRenderer.DrawText(g, text, font, area, color, flags); return; }
+        // The usual way leaves a little room beside the text; the same is done here, so that everything stays aligned.
+        if (!flags.HasFlag(TextFormatFlags.NoPadding)) area.Inflate(-font.Height / 5, 0);
+        using var format = new StringFormat(StringFormat.GenericTypographic)
+        {
+            Alignment = flags.HasFlag(TextFormatFlags.HorizontalCenter) ? StringAlignment.Center
+                : flags.HasFlag(TextFormatFlags.Right) ? StringAlignment.Far : StringAlignment.Near,
+            LineAlignment = flags.HasFlag(TextFormatFlags.VerticalCenter) ? StringAlignment.Center : StringAlignment.Near,
+            HotkeyPrefix = HotkeyPrefix.Hide // turns the doubled "&" of device names into one
+        };
+        format.FormatFlags |= StringFormatFlags.NoWrap | StringFormatFlags.NoClip;
+        g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+        using var brush = new SolidBrush(color);
+        g.DrawString(text, font, brush, area, format);
+    }
 }
 
-// Draws the menu's text and tick marks in the theme's colours.
-class MenuRenderer(MenuColors colors) : ToolStripProfessionalRenderer(colors)
+// A line of the menu for one device, with the icon of its kind. "Checked" means that the device is in use.
+class DeviceItem(string text, DeviceKind kind) : ToolStripMenuItem(text)
 {
+    public DeviceKind Kind => kind;
+}
+
+// Draws the menu: rounded highlights, device icons, and a bar in the accent colour before each device in use.
+class MenuRenderer(MenuColors colors) : ToolStripRenderer
+{
+    protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e) =>
+        colors.FillBack(e.Graphics, new Rectangle(Point.Empty, e.ToolStrip.Size));
+
     protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
     {
         // Headings (which can't be clicked) and the status on the right are drawn fainter.
         var isStatus = e.Item is ToolStripMenuItem item && item.ShortcutKeyDisplayString is { Length: > 0 } s && e.Text == s;
-        TextRenderer.DrawText(e.Graphics, e.Text, e.TextFont, e.TextRectangle,
+        colors.DrawText(e.Graphics, e.Text, e.TextFont ?? e.Item.Font, e.TextRectangle,
             !e.Item.Enabled || isStatus ? colors.Faint : colors.Text, e.TextFormat);
     }
 
-    // Headings can't be chosen, so they don't light up under the mouse.
+    // Everything on a line except its text. Headings can't be chosen, so they don't light up under the mouse.
     protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
     {
-        if (e.Item.Enabled) base.OnRenderMenuItemBackground(e);
+        if (!e.Item.Enabled) return;
+        var g = e.Graphics;
+        int Px(int value) => e.Item.Owner?.LogicalToDeviceUnits(value) ?? value;
+        var inUse = e.Item is DeviceItem { Checked: true };
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+
+        // A device in use has a pale background in the accent colour; the line under the mouse gets darker (or lighter).
+        void Fill(Color color)
+        {
+            using var brush = new SolidBrush(color);
+            Theme.FillRounded(g, brush, Px(4), Px(1), e.Item.Width - Px(8), e.Item.Height - Px(2), Px(5));
+        }
+        if (inUse) Fill(Color.FromArgb(colors.Light ? 32 : 44, colors.Accent));
+        if (e.Item.Selected) Fill(colors.Hover);
+        if (inUse)
+        {
+            using var bar = new SolidBrush(colors.Accent);
+            Theme.FillRounded(g, bar, Px(4), e.Item.Height / 4f, Px(3), e.Item.Height / 2f, Px(3) / 2f);
+        }
+        g.SmoothingMode = SmoothingMode.Default;
+
+        if (e.Item is DeviceItem device)
+        {
+            using var font = new Font("Segoe MDL2 Assets", Px(16), GraphicsUnit.Pixel);
+            colors.DrawText(g, Theme.Symbol(device.Kind), font, new Rectangle(Px(9), 0, Px(20), e.Item.Height), inUse ? colors.Accent : colors.Faint,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+        }
     }
 
+    // The tick of a chosen option. Devices have none: the bar and the background already show which are in use.
     protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
     {
+        if (e.Item is DeviceItem) return;
         using var font = new Font("Segoe MDL2 Assets", e.Item.Font.Size);
-        TextRenderer.DrawText(e.Graphics, "\uE73E", font, e.ImageRectangle, colors.Text,
+        colors.DrawText(e.Graphics, "\uE73E", font, e.ImageRectangle, colors.Accent,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoClipping);
+    }
+
+    // A thin line that stays away from the edges.
+    protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e)
+    {
+        var edge = e.Item.Owner?.LogicalToDeviceUnits(12) ?? 12;
+        using var pen = new Pen(colors.Line);
+        e.Graphics.DrawLine(pen, edge, e.Item.Height / 2, e.Item.Width - edge, e.Item.Height / 2);
     }
 }
 
@@ -212,6 +308,38 @@ class MenuRenderer(MenuColors colors) : ToolStripProfessionalRenderer(colors)
 class NumberMenu : ContextMenuStrip
 {
     public Dictionary<Keys, ToolStripItem> Numbers { get; } = [];
+
+    MenuColors? _colors;
+
+    // Gives the menu its colours and, with glass, blurs what is behind it. Windows does the blurring.
+    public void UseLook(MenuColors colors)
+    {
+        _colors = colors;
+        Renderer = new MenuRenderer(colors);
+        AskForLook(colors);
+    }
+
+    // The wishes below are lost when the menu gets a new window, for example on a screen with another scaling,
+    // so they are repeated each time it opens.
+    protected override void OnOpened(EventArgs e)
+    {
+        base.OnOpened(e);
+        if (_colors != null) AskForLook(_colors);
+    }
+
+    // Tells Windows how to show the window of the menu.
+    void AskForLook(MenuColors colors)
+    {
+        // Setting 20: dark or light glass. Setting 33, value 2: rounded corners. Setting 38: 3 is glass, 1 is none.
+        void Ask(int setting, int value) => Native.DwmSetWindowAttribute(Handle, setting, ref value, sizeof(int));
+        Ask(20, colors.Light ? 0 : 1);
+        Ask(33, 2);
+        Ask(38, colors.Glass ? 3 : 1);
+        // Lets the glass cover the whole menu (-1) instead of only its frame, which it doesn't have.
+        var size = colors.Glass ? -1 : 0;
+        var margins = new Margins { Left = size, Right = size, Top = size, Bottom = size };
+        Native.DwmExtendFrameIntoClientArea(Handle, ref margins);
+    }
 
     protected override bool ProcessCmdKey(ref Message message, Keys key)
     {

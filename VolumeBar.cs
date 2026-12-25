@@ -69,7 +69,7 @@ public class VolumeBar : Form
         if (!Visible || iconOnly != _iconOnly)
         {
             _iconOnly = iconOnly;
-            _colors = new MenuColors(Theme.AppsAreLight);
+            _colors = new MenuColors(Theme.WindowsIsLight);
             BackColor = _colors.Back;
             Place(Screen.PrimaryScreen?.Bounds ?? Screen.AllScreens[0].Bounds);
         }
@@ -122,10 +122,10 @@ public class VolumeBar : Form
         }
         if (_iconOnly) return;
 
-        // The filled part is blue, or grey when muted, like the sliders in the menu.
+        // The filled part has the accent colour of Windows, or grey when muted, like the sliders in the menu.
         float start = Px(64), end = Width - Px(72);
         using var rest = new Pen(_colors.Line, Px(6)) { StartCap = LineCap.Round, EndCap = LineCap.Round };
-        using var filled = new Pen(_muted ? _colors.Faint : Color.FromArgb(0, 120, 230), Px(6)) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+        using var filled = new Pen(_muted ? _colors.Faint : _colors.Accent, Px(6)) { StartCap = LineCap.Round, EndCap = LineCap.Round };
         g.DrawLine(rest, start, middle, end, middle);
         if (_percent > 0) g.DrawLine(filled, start, middle, start + (end - start) * _percent / 100f, middle);
 

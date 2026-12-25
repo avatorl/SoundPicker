@@ -3,20 +3,68 @@
 // volumes that headphones and speakers get when they are chosen, the options of the program as
 // tick boxes, and the version, which opens the GitHub page.
 
+using System.Runtime.InteropServices;
+
 namespace SoundPicker;
 
 // One tick box: its text (which can change, for example when a key is taken), whether it is on, and how to switch it.
 public record WindowOption(Func<string> Text, Func<bool> IsOn, Action Switch);
 
+// A list with group headings like those in the menu. Windows always writes them in dark blue, which can't be
+// read on a dark window, and offers no way to change that, so they are drawn here instead.
+class DeviceList : ListView
+{
+    readonly MenuColors _colors;
+
+    public DeviceList(MenuColors colors)
+    {
+        _colors = colors;
+        Dock = DockStyle.Fill;
+        View = View.Details;
+        CheckBoxes = FullRowSelect = ShowGroups = ShowItemToolTips = true;
+        HeaderStyle = ColumnHeaderStyle.Nonclickable;
+        BorderStyle = BorderStyle.None;
+    }
+
+    protected override void WndProc(ref Message message)
+    {
+        base.WndProc(ref message);
+        // Windows asks how to draw a part of the list. The numbers are the places of the facts in its question.
+        const int question = 0x2000 + 0x4E, drawing = -12, beforeDrawing = 1, group = 1, alreadyDrawn = 4;
+        if (message.Msg != question || Marshal.ReadInt32(message.LParam, 16) != drawing
+            || Marshal.ReadInt32(message.LParam, 24) != beforeDrawing || Marshal.ReadInt32(message.LParam, 92) != group) return;
+
+        // The heading is the space between the top of the group and its first device.
+        var top = Marshal.ReadInt32(message.LParam, 44);
+        var first = Groups.Cast<ListViewGroup>().Where(g => g.Items.Count > 0).Select(g => g.Items[0])
+            .Where(i => i.Bounds.Top > top).MinBy(i => i.Bounds.Top);
+        if (first?.Group == null) return;
+        using var g = Graphics.FromHdc(Marshal.ReadIntPtr(message.LParam, 32));
+        DrawHeading(g, first.Group.Header, Rectangle.FromLTRB(LogicalToDeviceUnits(9), top, ClientSize.Width - LogicalToDeviceUnits(10), first.Bounds.Top));
+        message.Result = alreadyDrawn;
+    }
+
+    // Writes the heading, followed by a line up to the right edge, as Windows does.
+    void DrawHeading(Graphics g, string text, Rectangle area)
+    {
+        // Black means that the window is see-through here; see UseBackground.
+        g.SetClip(new Rectangle(0, area.Top, ClientSize.Width, area.Height));
+        g.Clear(BackColor.ToArgb() == Color.Black.ToArgb() ? Color.Transparent : BackColor);
+        using var font = new Font(Font.FontFamily, Font.Size * 0.9f, Font.Unit);
+        const TextFormatFlags place = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis;
+        TextRenderer.DrawText(g, text, font, area, _colors.Faint, place);
+        var start = area.Left + TextRenderer.MeasureText(g, text, font, area.Size, place).Width;
+        using var line = new Pen(_colors.Line);
+        if (start < area.Right) g.DrawLine(line, start, area.Top + area.Height / 2, area.Right, area.Top + area.Height / 2);
+    }
+}
+
 public class DevicesWindow : Form
 {
     readonly Settings _settings;
     readonly Action _kindChanged, _pcVolumeChanged;
-    readonly ListView _list = new()
-    {
-        Dock = DockStyle.Fill, View = View.Details, CheckBoxes = true, FullRowSelect = true,
-        ShowGroups = true, ShowItemToolTips = true, HeaderStyle = ColumnHeaderStyle.Nonclickable, BorderStyle = BorderStyle.None
-    };
+    readonly MenuColors _colors = new(!Application.IsDarkModeEnabled); // the same colours as the menu
+    readonly DeviceList _list;
     readonly Label _note = new()
     {
         Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(10),
@@ -34,6 +82,14 @@ public class DevicesWindow : Form
         _pcVolumeChanged = pcVolumeChanged;
         _kindChanged = kindChanged;
         _settings = settings;
+        _list = new DeviceList(_colors);
+        // Gives the title bar the same grey (setting 35); older versions of Windows ignore this.
+        HandleCreated += (_, _) =>
+        {
+            var grey = ColorTranslator.ToWin32(_colors.Back);
+            Native.DwmSetWindowAttribute(Handle, 35, ref grey, sizeof(int));
+            UseBackground();
+        };
         Text = "Sound Picker - settings";
         Font = new Font("Segoe UI", 10f);
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -64,6 +120,32 @@ public class DevicesWindow : Form
         _list.AfterLabelEdit += (_, e) => FinishRename(e);
     }
 
+    // Makes the window solid grey or, if the user wants that, see-through like the menu. That works only in dark
+    // mode: Windows draws the list and boxes as if on a solid window, and on glass only light text stays visible.
+    // Black then means "nothing here", so that the glass behind it can be seen.
+    void UseBackground()
+    {
+        var glass = _settings.SeeThroughMenu && !_colors.Light && Theme.GlassIsPossible;
+        BackColor = _list.BackColor = glass ? Color.Black : _colors.Back;
+        // On a dark window the text is light grey, because white is too bright for this much text. On glass a darker
+        // grey is used, because Windows adds the brightness of the glass to it; the result looks the same.
+        ForeColor = _list.ForeColor = _colors.Light ? _colors.Text : MenuColors.Grey(glass ? 165 : 205);
+
+        // Asks Windows for the glass behind the window, or for none.
+        var tint = _colors.Tint;
+        var fill = new WindowFill { State = glass ? 4 : 0, Tint = (uint)(tint.A << 24 | tint.B << 16 | tint.G << 8 | tint.R) };
+        var size = Marshal.SizeOf<WindowFill>();
+        var place = Marshal.AllocHGlobal(size);
+        try
+        {
+            Marshal.StructureToPtr(fill, place, false);
+            var change = new WindowChange { Setting = 19, Value = place, Size = size };
+            Native.SetWindowCompositionAttribute(Handle, ref change);
+        }
+        finally { Marshal.FreeHGlobal(place); }
+        Invalidate(true);
+    }
+
     // The line at the bottom, with a number box for each start volume.
     FlowLayoutPanel VolumeRow()
     {
@@ -77,6 +159,8 @@ public class DevicesWindow : Form
                 Minimum = 1, Maximum = 100, Increment = 5, Value = value,
                 Width = LogicalToDeviceUnits(60), AccessibleName = $"{name} volume in percent"
             };
+            // Its own dark colours, because with the standard ones .NET loses a brush each time the window is opened.
+            if (!_colors.Light) (box.BackColor, box.ForeColor) = (MenuColors.Grey(50), MenuColors.Grey(205));
             void Store()
             {
                 if ((int)box.Value == value) return;
@@ -111,6 +195,7 @@ public class DevicesWindow : Form
             {
                 Try(option.Switch, "This option could not be changed. Please try again.");
                 ShowOption();
+                UseBackground();
                 Save();
             };
             rows.Controls.Add(box);
@@ -126,6 +211,7 @@ public class DevicesWindow : Form
         if (AppInfo.RepositoryUrl != null)
         {
             var link = new LinkLabel { Text = text, AutoSize = true, Margin = new Padding(3) };
+            link.LinkColor = link.ActiveLinkColor = _colors.Accent;
             link.LinkClicked += (_, _) => Try(AppInfo.OpenRepository, "Windows could not open this page. Please try again.");
             row.Controls.Add(link);
         }
@@ -179,12 +265,14 @@ public class DevicesWindow : Form
     {
         var kind = _settings.KindOf(device);
         item.ToolTipText = $"{KindText(kind)}, {device.StatusText}"; // the symbols in words
+        // Dark shades on a light window, light shades on a dark one.
+        var dark = !_colors.Light;
         item.ForeColor = kind switch
         {
-            DeviceKind.Headphones => Color.FromArgb(0, 60, 150), // blue
-            DeviceKind.Speaker => Color.FromArgb(0, 90, 40), // green
-            DeviceKind.Microphone => Color.FromArgb(105, 55, 10), // brown
-            _ => Color.FromArgb(70, 70, 70) // dark grey
+            DeviceKind.Headphones => dark ? Color.FromArgb(140, 190, 255) : Color.FromArgb(0, 60, 150), // blue
+            DeviceKind.Speaker => dark ? Color.FromArgb(130, 215, 155) : Color.FromArgb(0, 90, 40), // green
+            DeviceKind.Microphone => dark ? Color.FromArgb(230, 180, 130) : Color.FromArgb(105, 55, 10), // brown
+            _ => MenuColors.Grey(dark ? 200 : 70) // grey
         };
         void ShowSymbol(int column, string symbol, Color color)
         {
@@ -192,20 +280,14 @@ public class DevicesWindow : Form
             (cell.Text, cell.Font, cell.ForeColor) = (symbol, _symbols, color);
         }
 
-        var pale = Color.FromArgb(200, 200, 200);
-        ShowSymbol(TypeColumn, kind switch
-        {
-            DeviceKind.Headphones => "\uE7F6",
-            DeviceKind.Screen => "\uE7F4",
-            DeviceKind.Microphone => "\uE720",
-            _ => "\uE7F5" // loudspeaker
-        }, item.ForeColor);
+        var pale = MenuColors.Grey(dark ? 95 : 200);
+        ShowSymbol(TypeColumn, Theme.Symbol(kind), item.ForeColor);
         // A green tick if the device can be used now, otherwise a pale cross.
-        if (device.IsActive) ShowSymbol(ConnectedColumn, "\uE73E", Color.FromArgb(0, 150, 60));
+        if (device.IsActive) ShowSymbol(ConnectedColumn, "\uE73E", dark ? Color.FromArgb(60, 200, 110) : Color.FromArgb(0, 150, 60));
         else ShowSymbol(ConnectedColumn, "\uE711", pale);
-        // The computer symbol: blue if the PC controls the volume, pale if it doesn't.
+        // The computer symbol: in the accent colour if the PC controls the volume, pale if it doesn't.
         if (CanControlOnPc(device))
-            ShowSymbol(PcColumn, "\uE977", _settings.PcVolume.Contains(device.Key) ? Color.FromArgb(0, 120, 230) : pale);
+            ShowSymbol(PcColumn, "\uE977", _settings.PcVolume.Contains(device.Key) ? _colors.Accent : pale);
         item.Checked = _settings.IsShown(device);
     }
 
@@ -228,7 +310,8 @@ public class DevicesWindow : Form
     {
         if (_list.GetItemAt(position.X, position.Y) is not { Tag: AudioDevice device } item) return;
 
-        var menu = new ContextMenuStrip();
+        var menu = new NumberMenu();
+        menu.UseLook(_colors);
         foreach (var kind in device.Flow == Flow.Output ? new[] { DeviceKind.Speaker, DeviceKind.Headphones, DeviceKind.Screen } : [])
             menu.Items.Add(new ToolStripMenuItem(KindText(kind), null, (_, _) => SetKind(item, device, kind))
                 { Checked = _settings.KindOf(device) == kind });
@@ -242,8 +325,10 @@ public class DevicesWindow : Form
         menu.Items.Add("Rename", null, (_, _) => BeginInvoke(() => StartRename(item, device)));
         if (_settings.Renamed.ContainsKey(DeviceNames.KeyOf(device)))
             menu.Items.Add("Use the original name", null, (_, _) => BeginInvoke(() => Rename(device, null)));
-        // Removed only after the click has been handled.
-        menu.Closed += (_, _) => BeginInvoke(menu.Dispose);
+        // Removed only after the click has been handled. The main thread does it, not this window, because the
+        // window may be closing at the same moment.
+        var mainThread = SynchronizationContext.Current;
+        menu.Closed += (_, _) => mainThread?.Post(_ => menu.Dispose(), null);
         menu.Show(_list, position);
     }
 
