@@ -60,8 +60,10 @@ public class TrayApp : ApplicationContext
     readonly System.Windows.Forms.Timer _release = new() { Interval = 3000 };
     long _reportedAt;        // when Windows last reported a change, to log how fast the reaction was
     string? _problem;        // shown at the top of the menu until the next choice
+    string? _amplifierProblem; // the last one about the amplifier, to remove it once that works again
     int _changeReported;     // 1 while a reported change still has to be handled
     DevicesWindow? _devicesWindow;
+    EqualizerWindow? _equalizerWindow;
     Point _menuPlace;       // where the menu was opened
     string _menuShows = ""; // summary of the devices in the menu, to notice changes
     DateTime _tooltipRead;
@@ -73,7 +75,7 @@ public class TrayApp : ApplicationContext
     int _volumeStep = 10; // in steps of 10%
     IconLook? _iconShown;
 
-    public TrayApp(EventWaitHandle openRequested)
+    public TrayApp(EventWaitHandle openRequested, Rectangle? settingsPlace = null)
     {
         DeviceNames.Use(_settings);
         Theme.Choice = _settings.Look;
@@ -115,6 +117,7 @@ public class TrayApp : ApplicationContext
         // Starting the program again while it is running opens the menu of the running copy.
         _openSignal = ThreadPool.RegisterWaitForSingleObject(openRequested,
             (_, _) => _menu.BeginInvoke(() => Guarded(OpenMenu)), null, Timeout.Infinite, false);
+        if (settingsPlace != null) _menu.BeginInvoke(() => Guarded(() => OpenDevicesWindow(settingsPlace)));
     }
 
     // Asks Windows to report device changes. Tried again when the menu is opened if it fails.
@@ -211,7 +214,7 @@ public class TrayApp : ApplicationContext
     void RefreshMenu()
     {
         // Not while the user is dragging a slider: it would vanish under the mouse.
-        if (!_menu.Visible || _menu.Items.OfType<VolumeSliderItem>().Any(i => i.Control is VolumeSlider { IsDragging: true })) return;
+        if (!_menu.Visible || _menu.Items.OfType<WideItem>().Any(i => i.Control is VolumeSlider { IsDragging: true })) return;
         // If the sound system doesn't answer, the menu stays as it is until the next check.
         try
         {
@@ -341,7 +344,7 @@ public class TrayApp : ApplicationContext
 
     // Everything about the devices that the menu shows, as one text.
     string Summary(List<AudioDevice> devices, string? output, string? input) =>
-        string.Join("\n", devices.Select(d => $"{d.Id} {d.Name} {Status(d)} {_settings.IsShown(d)}")) + output + input + _second?.Id + _problem;
+        string.Join("\n", devices.Select(d => $"{d.Id} {d.Name} {string.Join(",", Notes(d))} {_settings.IsShown(d)}")) + output + input + _second?.Id + _problem;
 
     // Rebuilds the lines of the menu.
     void FillMenu(List<AudioDevice> devices, string? output, string? input)
@@ -353,7 +356,7 @@ public class TrayApp : ApplicationContext
         ClearMenu();
         if (_problem != null)
         {
-            _menu.Items.Add(new ToolStripMenuItem(Escape(_problem)) { Enabled = false });
+            _menu.Items.Add(new WideItem(new MenuNote(_problem, _menu.Font, colors)));
             _menu.Items.Add(new ToolStripSeparator());
         }
         var numbers = Numbered(devices).ToDictionary(x => x.Value.Id, x => x.Key);
@@ -361,7 +364,7 @@ public class TrayApp : ApplicationContext
         _menu.Items.Add(new ToolStripSeparator());
         AddSection("Microphones", devices, Flow.Input, input, numbers, colors);
         _menu.Items.Add(new ToolStripSeparator());
-        _menu.Items.Add("Settings…", null, (_, _) => Guarded(OpenDevicesWindow));
+        _menu.Items.Add("Settings…", null, (_, _) => Guarded(() => OpenDevicesWindow()));
         _menu.Items.Add("Windows sound settings", null, (_, _) => Guarded(() =>
             Process.Start(new ProcessStartInfo("ms-settings:sound") { UseShellExecute = true })?.Dispose()));
         _menu.Items.Add("Exit", null, (_, _) => ExitThread());
@@ -386,9 +389,14 @@ public class TrayApp : ApplicationContext
     void AddSection(string title, List<AudioDevice> devices, Flow flow, string? current,
         Dictionary<string, int> numbers, MenuColors colors)
     {
-        _menu.Items.Add(new ToolStripMenuItem(title) { Enabled = false });
+        // Reserves room for the longest text that can appear on the right, so that the menu keeps its width when
+        // the user chooses a level of the amplifier. The text itself isn't drawn.
+        var longest = flow == Flow.Input ? "" : devices.Where(d => d.Flow == flow && EqualizerApo.Handles(d.Id))
+            .Select(d => DeviceItem.Join(Notes(d, EqualizerApo.Gains[^1]))).MaxBy(text => text.Length) ?? "";
+        _menu.Items.Add(new ToolStripMenuItem(title) { Enabled = false, ShortcutKeyDisplayString = longest });
         if (current != null && (flow == Flow.Output ? OpenVolume(current) : DeviceVolume.Open(current)) is { } volume)
-            _menu.Items.Add(new VolumeSliderItem(new VolumeSlider(volume, flow, colors)));
+            _menu.Items.Add(new WideItem(new VolumeSlider(volume, flow, colors)));
+        DeviceItem? inUseLine = null;
         // The devices in use are always listed, even if the user hid them.
         foreach (var device in devices.Where(d => d.Flow == flow && (_settings.IsShown(d) || d.Id == current || d.Id == _second?.Id)))
         {
@@ -397,9 +405,9 @@ public class TrayApp : ApplicationContext
             var item = new DeviceItem((hasNumber ? $"{number}   " : "     ") + Escape(device.Name), _settings.KindOf(device))
             {
                 Checked = device.Id == current || (isSecond && device.IsActive),
-                ShortcutKeyDisplayString = Status(device),
                 Tag = flow
             };
+            item.Show(Notes(device));
             item.Click += (_, _) => Guarded(() =>
             {
                 if (flow == Flow.Output && Control.ModifierKeys == Keys.Control)
@@ -412,17 +420,102 @@ public class TrayApp : ApplicationContext
             if (flow == Flow.Output && device.Id != current)
                 item.ToolTipText = isSecond ? "Ctrl+click: stop playing here" : "Ctrl+click: play here at the same time";
             _menu.Items.Add(item);
+            if (device.Id == current) inUseLine = item;
             // While two devices play, each has its own volume too, right below its name.
             if (_copy != null && (isSecond || (flow == Flow.Output && device.Id == current)) && DeviceVolume.Open(device.Id) is { } own)
-                _menu.Items.Add(new VolumeSliderItem(new VolumeSlider(own, flow, colors, device.Name)));
+                _menu.Items.Add(new WideItem(new VolumeSlider(own, flow, colors, device.Name)));
             if (hasNumber) _menu.Numbers[Keys.D0 + number] = item;
+        }
+        if (flow == Flow.Output && inUseLine != null && EqualizerApo.Handles(current!))
+            AddTuning(devices.Find(d => d.Id == current)!, inUseLine, colors);
+    }
+
+    // Adds the amplifier and the equalizer for the device in use. Shown only if the user ticked it in the settings window.
+    // "line" is the line of that device in the menu.
+    void AddTuning(AudioDevice device, DeviceItem line, MenuColors colors)
+    {
+        Tuning tuning;
+        try { tuning = EqualizerApo.Read(device.Id); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Write($"Could not read the settings of the amplifier: {e.Message}");
+            return; // the rest of the menu must keep working
+        }
+        _menu.Items.Add(new WideItem(new GainPicker(tuning.Gain, colors, gain =>
+        {
+            // If it fails, the menu is filled again, so that the problem appears at the top.
+            if (!SetGain(device, gain)) { _menu.BeginInvoke(RefreshMenu); return false; }
+            line.Show(Notes(device));
+            // The open menu is up to date now, so the next check needn't fill it again.
+            try { _menuShows = Summary(AudioDevices.List(), AudioDevices.GetDefault(Flow.Output), AudioDevices.GetDefault(Flow.Input)); }
+            catch (COMException) { } // the sound system is busy; the menu is then filled again after all
+            return true;
+        })));
+        _menu.Items.Add($"     Equalizer ({(tuning.IsFlat ? "off" : "on")})…", null, (_, _) => Guarded(() => OpenEqualizer(device)));
+    }
+
+    // Makes the sound of a device louder than normal, or normal again. Returns whether that worked.
+    bool SetGain(AudioDevice device, int gain)
+    {
+        try
+        {
+            var tuning = EqualizerApo.Read(device.Id);
+            tuning.Gain = gain;
+            EqualizerApo.Save(device.Id, tuning);
+            Log.Write($"Amplifier of '{device.Name}': {gain} dB");
+            if (_amplifierProblem != null && _problem == _amplifierProblem) _problem = null; // an earlier failure is over
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Write($"Could not change the amplifier: {e}");
+            Report("The amplifier could not be changed. Wait a moment and try again. "
+                + $"If it keeps failing, untick this device under Amplifier in Settings and tick it again. Details are in {Log.FilePath}");
+            _amplifierProblem = _problem;
+            return false;
         }
     }
 
-    // The short note on the right of a device's line.
+    // Opens the equalizer for a device. One that is open for another device is closed first.
+    void OpenEqualizer(AudioDevice device)
+    {
+        _equalizerWindow?.Close();
+        Application.SetColorMode(Theme.IsLight ? SystemColorMode.Classic : SystemColorMode.Dark);
+        var window = _equalizerWindow = new EqualizerWindow(device);
+        window.FormClosed += (_, _) => { if (_equalizerWindow == window) _equalizerWindow = null; };
+        window.Show();
+        window.Activate();
+    }
+
+    // The notes on the right of a device's line: its status, and if it can be used now and has the amplifier, "Am" and
+    // "Eq". Those are green if they change the sound: "Am +6 dB" if the amplifier is on, "Eq" if a slider of the
+    // equalizer isn't at 0. "gain" is a level to show instead of the real one.
+    List<(string Text, bool Green)> Notes(AudioDevice device, int? gain = null)
+    {
+        List<(string Text, bool Green)> notes = [];
+        if (Status(device) is { Length: > 0 } status) notes.Add((status, false));
+        if (device.Flow == Flow.Output && device.IsActive && EqualizerApo.Handles(device.Id))
+            try
+            {
+                var tuning = EqualizerApo.Read(device.Id);
+                var level = gain ?? tuning.Gain;
+                notes.Add(level > 0 ? ($"Am +{level} dB", true) : ("Am", false));
+                notes.Add(("Eq", !tuning.IsFlat));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // being changed right now; the menu looks again soon
+        return notes;
+    }
+
+    // The status of a device in a few words.
     string Status(AudioDevice device)
     {
-        if (device.Id == _second?.Id && device.Id != AudioDevices.GetDefault(Flow.Output)) return device.IsActive ? "also playing" : "waiting for it";
+        // While two devices play the same sound, both lines say so. Others can be connected too, without being used.
+        if (_second != null && device.Flow == Flow.Output)
+        {
+            var isFirst = device.Id == AudioDevices.GetDefault(Flow.Output);
+            if (device.Id == _second.Id && !isFirst) return device.IsActive ? "also in use" : "waiting for it";
+            if (isFirst && _copy != null) return "in use";
+        }
         if (device.IsActive) return device.IsBluetooth ? "connected" : "";
         if (_waiting.TryGetValue(device.Flow, out var w) && w.Device.Key == device.Key)
             return w.GaveUpTrying ? "waiting for it" : "connecting…";
@@ -476,17 +569,41 @@ public class TrayApp : ApplicationContext
         }
     }
 
-    // Opens the settings window, or brings it to the front.
-    void OpenDevicesWindow()
+    // Opens the settings window, or brings it to the front. "place" is where an earlier one was, if it replaces that.
+    void OpenDevicesWindow(Rectangle? place = null)
     {
         if (_devicesWindow == null)
         {
             // Light or dark, like the menu. Asked each time, because the user may have changed it.
             Application.SetColorMode(Theme.IsLight ? SystemColorMode.Classic : SystemColorMode.Dark);
-            _devicesWindow = new DevicesWindow(_settings, () => { _outputInUse = null; UpdateIcon(); }, _pcVolume.Refresh, ChangeLook, Options());
+            _devicesWindow = new DevicesWindow(_settings, () => { _outputInUse = null; UpdateIcon(); }, _pcVolume.Refresh, ChangeLook, StartAgain, Options());
             _devicesWindow.FormClosed += (_, _) => _devicesWindow = null; // lets its memory be reused
+            // Placed before it appears, so that it doesn't jump. A place on a screen that is gone doesn't count.
+            if (place is { } p && Screen.AllScreens.Any(s => s.WorkingArea.IntersectsWith(p)))
+                (_devicesWindow.StartPosition, _devicesWindow.Bounds, _devicesWindow.Opacity) = (FormStartPosition.Manual, p, 0);
+            else place = null;
         }
+        else place = null;
         _devicesWindow.ShowDevices();
+        // On a screen with another scaling, Windows changes the size just after the window has appeared. It stays
+        // invisible until that is over and the size has been put right.
+        if (place is { } wanted && _devicesWindow is { } window)
+            window.BeginInvoke(() =>
+            {
+                if (window.Bounds != wanted) window.Bounds = wanted;
+                window.Opacity = 1;
+            });
+    }
+
+    // Starts a fresh copy of the program, with the settings window in the same place if it is open, and ends this
+    // one. Needed after the sound service of Windows was restarted, because everything this copy asked it to report
+    // is forgotten then.
+    void StartAgain()
+    {
+        var place = _devicesWindow is not { } window ? "" : window.WindowState == FormWindowState.Normal ? Text(window.Bounds) : Text(window.RestoreBounds);
+        static string Text(Rectangle r) => $" {r.X} {r.Y} {r.Width} {r.Height}";
+        Process.Start(new ProcessStartInfo(Environment.ProcessPath!, $"{Program.AfterCommand} {Environment.ProcessId}{place}") { UseShellExecute = false })?.Dispose();
+        ExitThread();
     }
 
     // Applies the user's choice of light or dark. An open window can't change its colours completely, so the settings
@@ -499,9 +616,8 @@ public class TrayApp : ApplicationContext
             if (_devicesWindow is not { } old) return;
             var place = old.Bounds;
             old.Close();
-            OpenDevicesWindow();
-            _devicesWindow!.Bounds = place;
-            _devicesWindow.FocusLook();
+            OpenDevicesWindow(place);
+            _devicesWindow!.FocusLook();
         }));
     }
 
@@ -795,6 +911,7 @@ public class TrayApp : ApplicationContext
     // Cleans up when the user chooses Exit.
     protected override void ExitThreadCore()
     {
+        _equalizerWindow?.Close(); // saves a change made a moment ago
         _openSignal.Unregister(null);
         _timer.Stop();
         _menuRefresh.Stop();

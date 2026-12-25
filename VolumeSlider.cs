@@ -165,13 +165,13 @@ class VolumeSlider : Control
     }
 }
 
-// Places the slider in the menu and lets it take the full width.
-class VolumeSliderItem : ToolStripControlHost
+// Places a slider, the buttons of the amplifier or a message in the menu and lets it take the full width.
+class WideItem : ToolStripControlHost
 {
-    public VolumeSliderItem(VolumeSlider slider) : base(slider)
+    public WideItem(Control slider) : base(slider)
     {
         AutoSize = false;
-        Size = new Size(slider.LogicalToDeviceUnits(340), slider.LogicalToDeviceUnits(34));
+        Size = new Size(slider.LogicalToDeviceUnits(340), slider is MenuNote ? slider.Height : slider.LogicalToDeviceUnits(34));
         Margin = Padding.Empty;
         Padding = Padding.Empty;
     }

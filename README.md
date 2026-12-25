@@ -6,21 +6,23 @@ Paired Bluetooth devices are always in the list, even when they are not connecte
 
 ![The Sound Picker menu: speakers and headphones, then microphones, each with a volume slider](images/menu.png)
 
-*All pictures on this page show made-up devices.*
+*All pictures on this page show made-up devices. Most show dark mode; there is a [light mode](#light-or-dark) too.*
 
 It is free, open source and lightweight: it only works when you click something or when Windows reports a change. It sends nothing over the internet.
 
+If a device is too quiet, or you want more bass or clearer voices, there is an optional [amplifier and equalizer](#amplifier-and-equalizer).
+
 ## Install
 
-1. Download the ZIP file from the [latest release](../../releases/latest).
-2. Open the ZIP and drag `SoundPicker.exe` to a folder where it can stay, for example `Documents\Apps`.
-3. Double-click it. There is no installer, nothing else is needed, and you don't need administrator rights.
+1. Download `SoundPicker-….zip` from the [latest release](../../releases/latest). If you don't want the amplifier and equalizer, you can take the file with `without-amplifier` in its name instead.
+2. Open the ZIP and drag everything in it, `SoundPicker.exe` and the folder `engine`, to a folder where it can stay, for example `Documents\Apps`.
+3. Double-click `SoundPicker.exe`. There is no installer, nothing else is needed, and you don't need administrator rights, except for the [amplifier](#amplifier-and-equalizer) if you want to use it.
 
 Windows may show "Windows protected your PC", because the file is not signed with a paid certificate. If you downloaded it from this page, click **More info**, then **Run anyway**. You can also [build it yourself](#technical-details).
 
 It is made for Windows 11 on an ordinary (x64) PC.
 
-**To update**, click the icon, choose **Exit**, and replace the file with the new one. Your settings are kept. **To remove it**, untick **Start with Windows** in **Settings**, exit, and delete the file.
+**To update**, click the icon, choose **Exit**, and replace the files with the new ones. Your settings are kept. **To remove it**, untick **Start with Windows** and all boxes under **Amplifier** in **Settings**, exit, and delete the files.
 
 ## How to use it
 
@@ -48,7 +50,7 @@ Choosing headphones doesn't change your microphone, and the other way round.
 
 ### The same sound on two devices
 
-To hear the same sound on two devices, for example on two headsets, choose the first one as usual. Then open the menu again, hold **Ctrl** and click the second one. It is highlighted too and gets the note "also playing", and the icon near the clock shows a **2**. The menu stays open, so that you can see this; press Esc or click elsewhere to close it. **Ctrl**+click the device again to stop, or another one to use that instead. A normal click on any speaker or headphones also stops it.
+To hear the same sound on two devices, for example on two headsets, choose the first one as usual. Then open the menu again, hold **Ctrl** and click the second one. It is highlighted too and gets the note "also in use", and the icon near the clock shows a **2**. The menu stays open, so that you can see this; press Esc or click elsewhere to close it. **Ctrl**+click the device again to stop, or another one to use that instead. A normal click on any speaker or headphones also stops it.
 
 ![The menu while two devices play the same sound, with a general slider and one for each device](images/menu-two.png)
 
@@ -105,6 +107,30 @@ Some Bluetooth speakers ignore the volume that Windows sends them: they are sile
 - To stop using Sound Picker, first click the symbol again, and let the programs you use play something. That gives them their full volume back.
 - If you mark a device that doesn't have this problem, it becomes too quiet. Click the symbol again to undo it.
 
+## Amplifier and equalizer
+
+If a device is too quiet even at 100%, or you want more bass or clearer voices, Sound Picker can change that. Open **Settings…** and tick the box in the device's line, in the **Amplifier** column. Windows asks for administrator rights, and then all sound stops for a few seconds. Some programs have to be told to play again afterwards. Sound Picker restarts itself too.
+
+Two more lines then appear in the menu whenever that device is in use:
+
+![The menu with the amplifier buttons Off, +3, +6 and +10 dB, and the equalizer below the devices](images/menu-amplifier.png)
+
+- **Amplifier** makes everything louder: click +3, +6 or +10 dB, or Off. +10 dB sounds about twice as loud. The volume slider still goes from 0 to 100%. The menu stays open, so that you can compare the steps.
+- **Equalizer…** opens a window with ten sliders, from low tones on the left to high tones on the right. Double-click one to set it to 0.
+
+![The equalizer window with ten sliders](images/equalizer.png)
+
+Each device has its own settings. They apply at once, without administrator rights. In the menu, connected devices that have the amplifier show "Am" and "Eq" on the right. They turn green when they change the sound: "Am +6 dB" when the amplifier is on, and "Eq" when any slider of the equalizer is not at 0.
+
+- Be careful with your ears: turn the volume down before you choose a higher step.
+- The amplifier is meant for quiet sound. Sound that is already loud can become distorted; then choose a lower step. Raising sliders in the equalizer can do the same.
+- The settings stay in effect after you exit Sound Picker.
+- To remove the amplifier from a device, untick it. When you untick the last one, everything that was installed is removed again, except for your settings. Do this before you delete Sound Picker.
+- The device must be connected when you tick it, because Sound Picker checks whether the amplifier works with it. If it doesn't, Sound Picker says so and puts everything back. The check can take up to half a minute.
+- An update of a sound driver can switch it off. The box is then no longer ticked; tick it again.
+- While it is installed, Windows accepts sound effects that Microsoft hasn't approved, because this one isn't. Some copy-protected films or music may then refuse to play. See [Technical details](#technical-details).
+- Keep the folder `engine` next to `SoundPicker.exe`. Without it, the **Amplifier** column doesn't appear, and everything else works as usual.
+
 ## Stay silent when headphones disconnect
 
 When Bluetooth headphones disconnect, for example because the battery is empty, Windows moves the sound to another device, such as your speakers. To keep the PC silent instead, tick **Stay silent when Bluetooth headphones or speakers disconnect** in **Settings**. This is off at first.
@@ -147,11 +173,9 @@ Starting `SoundPicker.exe` again while it is running opens the menu, so you can 
 
 At first, Sound Picker is light or dark like your taskbar. To change that, choose **Light** or **Dark** in **Settings**. It applies at once to the menu, the volume bar and the settings window. The accent colour is the one that you chose in Windows.
 
-![The see-through menu in light and in dark, in front of a colourful background](images/menu-glass.png)
+![The same menu in light and in dark](images/light-and-dark.png)
 
-![The settings window in dark mode](images/settings-dark.png)
-
-The menu is slightly see-through, like frosted glass, and in dark mode the settings window is too. This needs Windows 11 version 22H2 or later, with transparency effects switched on in **Settings > Personalization > Colors** in Windows. Otherwise they are solid. Windows may also make them solid to save the battery.
+The menu is slightly see-through, like frosted glass, and in dark mode the settings and equalizer windows are too. This needs Windows 11 version 22H2 or later, with transparency effects switched on in **Settings > Personalization > Colors** in Windows. Otherwise they are solid. Windows may also make them solid to save the battery.
 
 **Same as Windows** follows the **Windows mode** in that same place, not the app mode. If you change it while the settings window of Sound Picker is open, close that window and open it again.
 
@@ -193,6 +217,10 @@ dotnet publish -c Release -r win-x64 --self-contained -p:PublishSingleFile=true 
 | `SoundCopy.cs` | Plays the same sound on a second device |
 | `PcVolume.cs` | Lowers the sound on the PC for Bluetooth speakers that ignore the volume |
 | `PairVolume.cs` | The general volume while two devices play |
+| `AmplifierSetup.cs` | Installs and removes the engine of the amplifier, and switches it on or off for a device |
+| `EqualizerApo.cs` | Amplifier and equalizer: writes the settings of the engine |
+| `GainPicker.cs` | The amplifier buttons in the menu |
+| `EqualizerWindow.cs` | The window with the equalizer sliders |
 | `VolumeSlider.cs` | Volume sliders in the menu |
 | `VolumeKeys.cs` | Larger steps for the volume keys |
 | `HeadphoneSteps.cs` | The same steps for the buttons on Bluetooth headphones |
@@ -209,10 +237,11 @@ dotnet publish -c Release -r win-x64 --self-contained -p:PublishSingleFile=true 
 - **Headphone buttons** are recognised by an undocumented mark that Windows puts on volume changes from Bluetooth devices. The Windows volume popup is found by its window type and size, because Windows has no official way to hide it. A Windows update could break either; volume keys would still work.
 - **The Lenovo microphone popup** belongs to Lenovo's hotkey software, which also handles the key itself. Sound Picker reacts to the microphone being muted in Windows, and finds the popup by its window type. A Lenovo update could make the popup visible again.
 - **The second device** gets a digital copy of what plays on the first one, through [WASAPI loopback](https://learn.microsoft.com/windows/win32/coreaudio/loopback-recording). No microphone is used, and nothing is stored.
-- **The blur of the see-through menu** is drawn by Windows itself ([`DWMWA_SYSTEMBACKDROP_TYPE`](https://learn.microsoft.com/windows/win32/api/dwmapi/ne-dwmapi-dwmwindowattribute)), only while the menu is open. The settings window uses `SetWindowCompositionAttribute` instead, which Microsoft doesn't document; if a Windows update breaks it, switch off transparency effects in Windows or choose **Light**.
+- **The amplifier and equalizer** use the unmodified engine of [Equalizer APO](https://sourceforge.net/projects/equalizerapo/) 1.4.2, which runs inside the sound service of Windows. It is copied to `C:\Program Files\SoundPicker Engine`, registered as a sound effect (APO), and added to the effects of each device you tick. Effects that the device already had are kept, and put back when you untick it. Because the engine isn't signed for this, the Windows setting `DisableProtectedAudioDG` is switched on until it is removed. If Equalizer APO itself is installed, Sound Picker uses that one and leaves it in place.
+- **The blur of the see-through menu** is drawn by Windows itself ([`DWMWA_SYSTEMBACKDROP_TYPE`](https://learn.microsoft.com/windows/win32/api/dwmapi/ne-dwmapi-dwmwindowattribute)), only while the menu is open. The settings and equalizer windows use `SetWindowCompositionAttribute` instead, which Microsoft doesn't document; if a Windows update breaks it, switch off transparency effects in Windows or choose **Light**.
 - **Settings** are in `%APPDATA%\SoundPicker\settings.json`.
 - **The log** is in `%LOCALAPPDATA%\SoundPicker\log.txt`.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE), except for the folder `engine`. That is separate software: the engine of Equalizer APO by Jonas Thedering, under the [GNU GPL version 2](engine/License.txt), with the libraries it needs. `engine/README.txt` tells where its source code is; it is also attached to the [releases](../../releases).

@@ -2,6 +2,7 @@
 
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
+using System.Runtime.InteropServices;
 using Microsoft.Win32;
 
 namespace SoundPicker;
@@ -34,6 +35,35 @@ public static class Theme
     // Whether the menu and the settings window can be made of glass: transparency effects are switched on in Windows (Settings >
     // Personalization > Colors), and this is Windows 11 22H2 or later. Otherwise they are solid.
     public static bool GlassIsPossible => OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621) && IsOn("EnableTransparency", true);
+
+    // Makes a window see-through like the menu, or solid grey if that isn't possible. See-through works only in dark
+    // mode: Windows draws lists and boxes as if on a solid window, and on glass only light text stays visible.
+    // Black then means "nothing here", so that the glass behind it can be seen.
+    internal static void UseWindowBackground(Form window, MenuColors colors)
+    {
+        // Gives the title bar the same grey (setting 35); older versions of Windows ignore this.
+        var grey = ColorTranslator.ToWin32(colors.Back);
+        Native.DwmSetWindowAttribute(window.Handle, 35, ref grey, sizeof(int));
+
+        var glass = !colors.Light && GlassIsPossible;
+        window.BackColor = glass ? Color.Black : colors.Back;
+        // On a dark window the text is light grey, because white is too bright for this much text. On glass a darker
+        // grey is used, because Windows adds the brightness of the glass to it; the result looks the same.
+        window.ForeColor = colors.Light ? colors.Text : MenuColors.Grey(glass ? 165 : 205);
+
+        // Asks Windows for the glass behind the window, or for none.
+        var tint = colors.Tint;
+        var fill = new WindowFill { State = glass ? 4 : 0, Tint = (uint)(tint.A << 24 | tint.B << 16 | tint.G << 8 | tint.R) };
+        var size = Marshal.SizeOf<WindowFill>();
+        var place = Marshal.AllocHGlobal(size);
+        try
+        {
+            Marshal.StructureToPtr(fill, place, false);
+            var change = new WindowChange { Setting = 19, Value = place, Size = size };
+            Native.SetWindowCompositionAttribute(window.Handle, ref change);
+        }
+        finally { Marshal.FreeHGlobal(place); }
+    }
 
     // Reads one of the user's choices about colours. "otherwise" counts if Windows has not stored it.
     static bool IsOn(string choice, bool otherwise)
@@ -211,6 +241,7 @@ class MenuColors(bool light, bool glass = false)
     public Color Text { get; } = light ? Grey(27) : Color.White;
     public Color Faint { get; } = light ? Grey(glass ? 75 : 96) : Grey(glass ? 205 : 175);
     public Color Accent { get; } = Theme.Accent(light);
+    public Color On { get; } = light ? Color.FromArgb(0, 125, 55) : Color.FromArgb(95, 215, 125); // green, for what is switched on
 
     // A grey from 0 (black) to 255 (white).
     public static Color Grey(int brightness) => Color.FromArgb(brightness, brightness, brightness);
@@ -247,7 +278,50 @@ class MenuColors(bool light, bool glass = false)
 // A line of the menu for one device, with the icon of its kind. "Checked" means that the device is in use.
 class DeviceItem(string text, DeviceKind kind) : ToolStripMenuItem(text)
 {
+    // Between the notes. In the picture they are placed one by one, slightly closer together than this.
+    const string Gap = "   ";
+
     public DeviceKind Kind => kind;
+
+    // The notes on the right, such as "connected" and "Eq", and whether each one is green.
+    public IReadOnlyList<(string Text, bool Green)> Notes { get; private set; } = [];
+
+    public void Show(IReadOnlyList<(string Text, bool Green)> notes)
+    {
+        Notes = notes;
+        ShortcutKeyDisplayString = Join(notes); // makes Windows Forms reserve the room for them
+        Invalidate();
+    }
+
+    public static string Join(IEnumerable<(string Text, bool Green)> notes) => string.Join(Gap, notes.Select(n => n.Text));
+}
+
+// A message at the top of the menu. It is spread over several lines, so that a long one doesn't make the menu wider.
+class MenuNote : Control
+{
+    readonly MenuColors _colors;
+
+    public MenuNote(string text, Font font, MenuColors colors)
+    {
+        (_colors, Font, Text, BackColor) = (colors, font, text, colors.Back);
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
+        AccessibleRole = AccessibleRole.StaticText;
+        AccessibleName = text;
+        // The height follows from the text, which is measured in the same way as it is drawn.
+        var width = LogicalToDeviceUnits(340);
+        using var g = CreateGraphics();
+        Size = new Size(width, (int)Math.Ceiling(g.MeasureString(text, font, width - 2 * Edge).Height) + LogicalToDeviceUnits(12));
+    }
+
+    int Edge => LogicalToDeviceUnits(12);
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        _colors.FillBack(e.Graphics, ClientRectangle);
+        e.Graphics.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+        using var brush = new SolidBrush(_colors.Text);
+        e.Graphics.DrawString(Text, Font, brush, new RectangleF(Edge, LogicalToDeviceUnits(6), Width - 2 * Edge, Height));
+    }
 }
 
 // Draws the menu: rounded highlights, device icons, and a bar in the accent colour before each device in use.
@@ -260,6 +334,18 @@ class MenuRenderer(MenuColors colors) : ToolStripRenderer
     {
         // Headings (which can't be clicked) and the status on the right are drawn fainter.
         var isStatus = e.Item is ToolStripMenuItem item && item.ShortcutKeyDisplayString is { Length: > 0 } s && e.Text == s;
+        if (isStatus && !e.Item.Enabled) return; // the status of a heading only reserves room; see TrayApp.cs
+        if (isStatus && e.Item is DeviceItem { Notes.Count: > 1 } device)
+        {
+            // Several notes, each in its own colour, placed from right to left.
+            var (font, area) = (e.TextFont ?? e.Item.Font, e.TextRectangle);
+            foreach (var (text, green) in device.Notes.Reverse())
+            {
+                colors.DrawText(e.Graphics, text, font, area, green ? colors.On : colors.Faint, e.TextFormat);
+                area.Width -= TextRenderer.MeasureText(e.Graphics, text, font, Size.Empty, TextFormatFlags.NoPadding).Width + font.Height / 2;
+            }
+            return;
+        }
         colors.DrawText(e.Graphics, e.Text, e.TextFont ?? e.Item.Font, e.TextRectangle,
             !e.Item.Enabled || isStatus ? colors.Faint : colors.Text, e.TextFormat);
     }

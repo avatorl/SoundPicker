@@ -1,6 +1,6 @@
 // The settings window: lists every sound device, wired and Bluetooth, with a tick box
-// for each one that should appear when the tray icon is clicked. Below the list are the
-// volumes that headphones and speakers get when they are chosen, the choice of light or dark, the
+// for each one that should appear when the tray icon is clicked, and another for the amplifier.
+// Below the list are the volumes that headphones and speakers get when they are chosen, the choice of light or dark, the
 // options of the program as tick boxes, and the version, which opens the GitHub page.
 
 using System.Runtime.InteropServices;
@@ -62,7 +62,7 @@ class DeviceList : ListView
 public class DevicesWindow : Form
 {
     readonly Settings _settings;
-    readonly Action _kindChanged, _pcVolumeChanged, _lookChanged;
+    readonly Action _kindChanged, _pcVolumeChanged, _lookChanged, _startAgain;
     readonly List<RadioButton> _looks = []; // the choices of light or dark
     readonly MenuColors _colors = new(!Application.IsDarkModeEnabled); // the same colours as the menu
     readonly DeviceList _list;
@@ -74,24 +74,23 @@ public class DevicesWindow : Form
             + "Bluetooth speaker always at full volume? Click the computer symbol in its line to let the PC control it."
     };
     // The columns after the name show symbols from the Windows icon font.
-    const int TypeColumn = 1, ConnectedColumn = 2, PcColumn = 3;
+    const int TypeColumn = 1, ConnectedColumn = 2, PcColumn = 3, AmplifierColumn = 4;
     readonly Font _symbols = new("Segoe MDL2 Assets", 12f);
     bool _loading = true;
+    // Without the engine, for example if only the program file was downloaded, nothing about the amplifier is shown.
+    readonly bool _engine = AmplifierSetup.EngineIsAvailable;
+    bool _switching; // the amplifier is being added or removed right now
 
-    public DevicesWindow(Settings settings, Action kindChanged, Action pcVolumeChanged, Action lookChanged, List<WindowOption> options)
+    public DevicesWindow(Settings settings, Action kindChanged, Action pcVolumeChanged, Action lookChanged, Action startAgain, List<WindowOption> options)
     {
+        _startAgain = startAgain;
         _lookChanged = lookChanged;
         _pcVolumeChanged = pcVolumeChanged;
         _kindChanged = kindChanged;
         _settings = settings;
         _list = new DeviceList(_colors);
-        // Gives the title bar the same grey (setting 35); older versions of Windows ignore this.
-        HandleCreated += (_, _) =>
-        {
-            var grey = ColorTranslator.ToWin32(_colors.Back);
-            Native.DwmSetWindowAttribute(Handle, 35, ref grey, sizeof(int));
-            UseBackground();
-        };
+        if (_engine) _note.Text += "\nTick a device under Amplifier to make it louder than 100% or change its tone; the menu then offers both.";
+        HandleCreated += (_, _) => UseBackground();
         Text = "Sound Picker - settings";
         Font = new Font("Segoe UI", 10f);
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -102,10 +101,11 @@ public class DevicesWindow : Form
         ClientSize = new Size(LogicalToDeviceUnits(760), Math.Min(LogicalToDeviceUnits(840), room));
         var (icon, font) = (Icon, Font);
         Disposed += (_, _) => { icon.Dispose(); font.Dispose(); _symbols.Dispose(); };
-        _list.Columns.Add("Device", LogicalToDeviceUnits(420));
-        _list.Columns.Add("Type", LogicalToDeviceUnits(80), HorizontalAlignment.Center);
-        _list.Columns.Add("Connected", LogicalToDeviceUnits(100), HorizontalAlignment.Center);
-        _list.Columns.Add("Volume on PC", LogicalToDeviceUnits(120), HorizontalAlignment.Center);
+        _list.Columns.Add("Device", LogicalToDeviceUnits(340));
+        _list.Columns.Add("Type", LogicalToDeviceUnits(65), HorizontalAlignment.Center);
+        _list.Columns.Add("Connected", LogicalToDeviceUnits(95), HorizontalAlignment.Center);
+        _list.Columns.Add("Volume on PC", LogicalToDeviceUnits(115), HorizontalAlignment.Center);
+        if (_engine) _list.Columns.Add("Amplifier", LogicalToDeviceUnits(95), HorizontalAlignment.Center);
         Controls.Add(_list);
         Controls.Add(_note);
         Controls.Add(VolumeRow());
@@ -115,37 +115,23 @@ public class DevicesWindow : Form
         _list.MouseUp += (_, e) =>
         {
             if (e.Button == MouseButtons.Right) OfferChanges(e.Location);
-            // A click on the computer symbol switches it.
-            else if (e.Button == MouseButtons.Left && _list.HitTest(e.Location) is { Item: { Tag: AudioDevice device } item, SubItem: { } cell }
-                && item.SubItems.IndexOf(cell) == PcColumn && CanControlOnPc(device)) SwitchPcVolume(item, device);
+            // A click on the computer symbol, or on the tick box of the amplifier, switches it.
+            else if (e.Button == MouseButtons.Left && _list.HitTest(e.Location) is { Item: { Tag: AudioDevice device } item, SubItem: { } cell })
+            {
+                var column = item.SubItems.IndexOf(cell);
+                if (column == PcColumn && CanControlOnPc(device)) SwitchPcVolume(item, device);
+                else if (column == AmplifierColumn && CanAmplify(device)) SwitchAmplifier(device);
+            }
         };
         _list.ItemChecked += (_, e) => SaveChoice(e.Item);
         _list.AfterLabelEdit += (_, e) => FinishRename(e);
     }
 
-    // Makes the window see-through like the menu, or solid grey if that isn't possible. See-through works only in dark
-    // mode: Windows draws the list and boxes as if on a solid window, and on glass only light text stays visible.
-    // Black then means "nothing here", so that the glass behind it can be seen.
+    // Gives the window and its list the same background.
     void UseBackground()
     {
-        var glass = !_colors.Light && Theme.GlassIsPossible;
-        BackColor = _list.BackColor = glass ? Color.Black : _colors.Back;
-        // On a dark window the text is light grey, because white is too bright for this much text. On glass a darker
-        // grey is used, because Windows adds the brightness of the glass to it; the result looks the same.
-        ForeColor = _list.ForeColor = _colors.Light ? _colors.Text : MenuColors.Grey(glass ? 165 : 205);
-
-        // Asks Windows for the glass behind the window, or for none.
-        var tint = _colors.Tint;
-        var fill = new WindowFill { State = glass ? 4 : 0, Tint = (uint)(tint.A << 24 | tint.B << 16 | tint.G << 8 | tint.R) };
-        var size = Marshal.SizeOf<WindowFill>();
-        var place = Marshal.AllocHGlobal(size);
-        try
-        {
-            Marshal.StructureToPtr(fill, place, false);
-            var change = new WindowChange { Setting = 19, Value = place, Size = size };
-            Native.SetWindowCompositionAttribute(Handle, ref change);
-        }
-        finally { Marshal.FreeHGlobal(place); }
+        Theme.UseWindowBackground(this, _colors);
+        (_list.BackColor, _list.ForeColor) = (BackColor, ForeColor);
     }
 
     // The line at the bottom, with a number box for each start volume.
@@ -276,7 +262,7 @@ public class DevicesWindow : Form
                 // Devices that can be used now come first.
                 foreach (var d in devices.Where(d => d.Flow == flow && d.IsBluetooth == bluetooth).OrderBy(d => !d.IsActive))
                 {
-                    var item = new ListViewItem([d.Name, "", "", ""], group) { Tag = d, UseItemStyleForSubItems = false };
+                    var item = new ListViewItem([d.Name, "", "", "", ""], group) { Tag = d, UseItemStyleForSubItems = false };
                     _list.Items.Add(item);
                     ShowState(item, d);
                 }
@@ -313,11 +299,20 @@ public class DevicesWindow : Form
         // The computer symbol: in the accent colour if the PC controls the volume, pale if it doesn't.
         if (CanControlOnPc(device))
             ShowSymbol(PcColumn, "\uE977", _settings.PcVolume.Contains(device.Key) ? _colors.Accent : pale);
+        // A tick box for the amplifier, ticked or empty.
+        if (CanAmplify(device))
+        {
+            var on = EqualizerApo.Handles(device.Id);
+            ShowSymbol(AmplifierColumn, on ? "\uE73A" : "\uE739", on ? _colors.Accent : MenuColors.Grey(dark ? 150 : 130));
+            if (on) item.ToolTipText += ", with amplifier";
+        }
         item.Checked = _settings.IsShown(device);
     }
 
     // Only Bluetooth speakers and headphones can ignore the volume; on others the sound would be lowered twice.
     static bool CanControlOnPc(AudioDevice device) => device is { IsBluetooth: true, Flow: Flow.Output };
+
+    bool CanAmplify(AudioDevice device) => _engine && device.Flow == Flow.Output && AmplifierSetup.IsPossible(device.Id);
 
     // Remembers a tick the user added or removed.
     void SaveChoice(ListViewItem item)
@@ -346,6 +341,9 @@ public class DevicesWindow : Form
             menu.Items.Add(new ToolStripMenuItem("Control the volume on the PC", null, (_, _) => SwitchPcVolume(item, device))
                 { Checked = _settings.PcVolume.Contains(device.Key) });
         }
+        if (CanAmplify(device))
+            menu.Items.Add(new ToolStripMenuItem("Amplifier and equalizer", null, (_, _) => BeginInvoke(() => SwitchAmplifier(device)))
+                { Checked = EqualizerApo.Handles(device.Id) });
         if (menu.Items.Count > 0) menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Rename", null, (_, _) => BeginInvoke(() => StartRename(item, device)));
         if (_settings.Renamed.ContainsKey(DeviceNames.KeyOf(device)))
@@ -416,6 +414,40 @@ public class DevicesWindow : Form
         ShowState(item, device);
         Save();
         _pcVolumeChanged();
+    }
+
+    // Adds the amplifier to a device or removes it. Windows asks for permission, and then all sound stops for a few
+    // seconds. Meanwhile further clicks on the amplifier are ignored. The list isn't disabled for that, because Windows
+    // would then draw it in white.
+    async void SwitchAmplifier(AudioDevice device)
+    {
+        void Tell(string text) => MessageBox.Show(this, text, "Sound Picker", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        if (_switching) return;
+        var on = !EqualizerApo.Handles(device.Id);
+        if (on && AudioDevices.GetState(device.Id) != DeviceState.Active)
+        {
+            Tell($"Connect {device.Name} first, and then tick it again. Sound Picker has to check whether the amplifier works with it.");
+            return;
+        }
+        var result = SetupResult.Failed;
+        _switching = true;
+        UseWaitCursor = true;
+        try { result = await AmplifierSetup.Switch(device.Id, on); }
+        catch (Exception e) { Log.Write(e.ToString()); }
+        UseWaitCursor = _switching = false;
+        if (IsDisposed)
+        {
+            // The user closed the window meanwhile; the program must still notice that the sound was restarted.
+            if (result != SetupResult.Cancelled) _startAgain();
+            return;
+        }
+        if (result == SetupResult.Cancelled) return;
+        if (result == SetupResult.Failed)
+            Tell($"The amplifier could not be switched {(on ? "on" : "off")} for {device.Name}. Please try again. "
+                + $"If it keeps failing, restart the PC first.\n\nTechnical details are in {Log.FilePath}");
+        else if (result == SetupResult.Unsupported)
+            Tell($"The amplifier doesn't work with {device.Name}, because Windows doesn't use it for this device. Everything was put back as it was.");
+        _startAgain();
     }
 
     void Save()
