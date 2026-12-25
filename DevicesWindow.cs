@@ -71,7 +71,7 @@ public class DevicesWindow : Form
         Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(10),
         Text = "Tick the devices you want to see when you click the tray icon. Changes are saved at once.\n"
             + "Right-click a device to rename it, or to correct its type (icon).\n"
-            + "Bluetooth speaker always at full volume? Click the computer symbol in its line to let the PC control it."
+            + "Bluetooth speaker always at full volume? Tick it under Volume on PC to let the PC control it."
     };
     // The columns after the name show symbols from the Windows icon font.
     const int TypeColumn = 1, ConnectedColumn = 2, PcColumn = 3, AmplifierColumn = 4;
@@ -115,7 +115,7 @@ public class DevicesWindow : Form
         _list.MouseUp += (_, e) =>
         {
             if (e.Button == MouseButtons.Right) OfferChanges(e.Location);
-            // A click on the computer symbol, or on the tick box of the amplifier, switches it.
+            // A click on the tick box for the volume on the PC, or for the amplifier, switches it.
             else if (e.Button == MouseButtons.Left && _list.HitTest(e.Location) is { Item: { Tag: AudioDevice device } item, SubItem: { } cell })
             {
                 var column = item.SubItems.IndexOf(cell);
@@ -296,14 +296,13 @@ public class DevicesWindow : Form
         // A green tick if the device can be used now, otherwise a pale cross.
         if (device.IsActive) ShowSymbol(ConnectedColumn, "\uE73E", dark ? Color.FromArgb(60, 200, 110) : Color.FromArgb(0, 150, 60));
         else ShowSymbol(ConnectedColumn, "\uE711", pale);
-        // The computer symbol: in the accent colour if the PC controls the volume, pale if it doesn't.
-        if (CanControlOnPc(device))
-            ShowSymbol(PcColumn, "\uE977", _settings.PcVolume.Contains(device.Key) ? _colors.Accent : pale);
-        // A tick box for the amplifier, ticked or empty.
+        // Tick boxes, ticked or empty: whether the PC controls the volume, and whether the device has the amplifier.
+        void ShowBox(int column, bool on) => ShowSymbol(column, on ? "\uE73A" : "\uE739", on ? _colors.Accent : MenuColors.Grey(dark ? 150 : 130));
+        if (CanControlOnPc(device)) ShowBox(PcColumn, _settings.PcVolume.Contains(device.Key));
         if (CanAmplify(device))
         {
             var on = EqualizerApo.Handles(device.Id);
-            ShowSymbol(AmplifierColumn, on ? "\uE73A" : "\uE739", on ? _colors.Accent : MenuColors.Grey(dark ? 150 : 130));
+            ShowBox(AmplifierColumn, on);
             if (on) item.ToolTipText += ", with amplifier";
         }
         item.Checked = _settings.IsShown(device);
@@ -347,7 +346,8 @@ public class DevicesWindow : Form
         if (menu.Items.Count > 0) menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Rename", null, (_, _) => BeginInvoke(() => StartRename(item, device)));
         if (_settings.Renamed.ContainsKey(DeviceNames.KeyOf(device)))
-            menu.Items.Add("Use the original name", null, (_, _) => BeginInvoke(() => Rename(device, null)));
+            menu.Items.Add($"Use the original name: {device.OriginalName.Replace("&", "&&")}", null, // a single "&" would underline a letter
+                (_, _) => BeginInvoke(() => Rename(device, null)));
         // Removed only after the click has been handled. The main thread does it, not this window, because the
         // window may be closing at the same moment.
         var mainThread = SynchronizationContext.Current;

@@ -16,6 +16,9 @@ public enum DeviceKind { Speaker, Headphones, Screen, Microphone }
 public record AudioDevice(string Id, string Key, string Name, Flow Flow, DeviceState State,
     bool IsBluetooth, Guid Container, bool HiddenByDefault, DeviceKind Kind)
 {
+    // What the device is called if the user hasn't renamed it.
+    public string OriginalName { get; init; } = Name;
+
     public bool IsActive => State == DeviceState.Active;
 
     public string StatusText => (IsBluetooth, IsActive) switch
@@ -166,7 +169,7 @@ public static class AudioDevices
         var kind = KindOf(store, name, flow);
         var shown = renamed?.Name ?? name;
         if (bluetooth && IsCallAudio(path) && flow == Flow.Output) shown += CallSuffix;
-        return (new AudioDevice(id, key, shown, flow, state, bluetooth, container, hidden, kind), path, name);
+        return (new AudioDevice(id, key, shown, flow, state, bluetooth, container, hidden, kind) { OriginalName = name }, path, name);
     }
 
     // Works out what a device looks like from the type Windows reports for it.

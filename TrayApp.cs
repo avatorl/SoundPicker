@@ -494,6 +494,8 @@ public class TrayApp : ApplicationContext
     {
         List<(string Text, bool Green)> notes = [];
         if (Status(device) is { Length: > 0 } status) notes.Add((status, true));
+        // The microphone in use has a green circle, because most microphones have no status.
+        if (device.Flow == Flow.Input && device.Id == AudioDevices.GetDefault(Flow.Input)) notes.Add(("●", true));
         if (device.Flow != Flow.Output || !device.IsActive || !EqualizerApo.Handles(device.Id)) return notes;
         try
         {

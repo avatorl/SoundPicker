@@ -27,7 +27,7 @@ It is made for Windows 11 on an ordinary (x64) PC.
 ## How to use it
 
 1. Start Sound Picker. A coloured icon appears near the clock. If you don't see it, click the small **^** arrow there and drag the icon out next to the clock.
-2. Click the icon. The devices in use are highlighted, with a coloured bar on the left and a green status on the right. The symbol in each line shows the kind of device.
+2. Click the icon. The devices in use are highlighted, with a coloured bar on the left and a green status on the right; for the microphone, that is a green circle. The symbol in each line shows the kind of device.
 3. Click a device to use it. It is used for everything: general sound, music and calls.
 
 The list updates by itself while it is open, so you can see devices connect and disconnect.
@@ -99,13 +99,13 @@ This is on at first only on Lenovo laptops that have that popup. Elsewhere, tick
 
 ### Bluetooth speakers that are always at full volume
 
-Some Bluetooth speakers ignore the volume that Windows sends them: they are silent at 0% and equally loud at any other level. To fix that, open **Settings…** and click the computer symbol in the speaker's line, in the **Volume on PC** column. The symbol gets the accent colour of Windows. The slider, the volume keys and the Windows volume then work as usual.
+Some Bluetooth speakers ignore the volume that Windows sends them: they are silent at 0% and equally loud at any other level. To fix that, open **Settings…** and tick the box in the speaker's line, in the **Volume on PC** column. The slider, the volume keys and the Windows volume then work as usual.
 
 - Set the knob on the speaker to the loudest level you want. The PC can only go below it.
-- Only the devices you mark are affected. Others, such as your headphones, work as before.
+- Only the devices you tick are affected. Others, such as your headphones, work as before.
 - It works only while Sound Picker is running. After you exit, programs stay at the level they had last, because Windows remembers it.
-- To stop using Sound Picker, first click the symbol again, and let the programs you use play something. That gives them their full volume back.
-- If you mark a device that doesn't have this problem, it becomes too quiet. Click the symbol again to undo it.
+- To stop using Sound Picker, first untick the box, and let the programs you use play something. That gives them their full volume back.
+- If you tick a device that doesn't have this problem, it becomes too quiet. Untick it to undo that.
 
 ## Amplifier and equalizer
 
@@ -149,7 +149,7 @@ Click **Settings…** in the menu. A window lists all your wired, built-in and p
 
 Headphones are blue, speakers are green, microphones are brown, and everything else, such as a TV, is grey. TVs and other screens are not ticked at first. Tick one if you want to use its sound.
 
-To rename a device, right-click it in this window, choose **Rename**, type the name and press Enter. Windows and other programs show the new name too, usually followed by the model in brackets. All parts of a Bluetooth device, such as its microphone, get the same name. **Use the original name** in the same menu undoes it. If you pair a Bluetooth device again, or plug a USB device into another port, you may have to rename it again.
+To rename a device, right-click it in this window, choose **Rename**, type the name and press Enter. Windows and other programs show the new name too, usually followed by the model in brackets. All parts of a Bluetooth device, such as its microphone, get the same name. **Use the original name** in the same menu shows that name and undoes it. If you pair a Bluetooth device again, or plug a USB device into another port, you may have to rename it again.
 
 Some devices describe themselves wrongly, such as a speaker that claims to be headphones. Right-click the device in this window to correct its type, and the icon will follow.
 
