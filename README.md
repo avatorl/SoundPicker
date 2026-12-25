@@ -136,24 +136,24 @@ The lower part of the **Settings** window lets you:
 - choose between larger steps and the normal Windows steps for the volume keys and headphone buttons
 - show an icon on the screen when the microphone is turned off or on
 - keep the PC silent when Bluetooth headphones or speakers disconnect
-- make the menu and the settings window [see-through](#the-look-of-the-menu)
+- choose between [light and dark](#light-or-dark), or the same as Windows
 - see the version, and click it to open this page
 
 At the bottom of the menu, **Windows sound settings** opens that page in Windows, and **Exit** closes Sound Picker.
 
 Starting `SoundPicker.exe` again while it is running opens the menu, so you can also use a shortcut or a hotkey.
 
-## The look of the menu
+## Light or dark
 
-The menu and the settings window are grey, like the taskbar, and use the accent colour that you chose in Windows. To let what is behind them shine through, blurred as by frosted glass, tick **See-through menu and settings window** in **Settings**. This is off at first. In light mode, only the menu becomes see-through.
+At first, Sound Picker is light or dark like your taskbar. To change that, choose **Light** or **Dark** in **Settings**. It applies at once to the menu, the volume bar and the settings window. The accent colour is the one that you chose in Windows.
 
 ![The see-through menu in light and in dark, in front of a colourful background](images/menu-glass.png)
 
-![The see-through settings window in dark mode](images/settings-glass.png)
+![The settings window in dark mode](images/settings-dark.png)
 
-Sound Picker can be light or dark. Windows has two settings for this, in **Settings > Personalization > Colors**. Sound Picker follows the **Windows mode**, like the taskbar. If you change it while the settings window is open, close that window and open it again.
+The menu is slightly see-through, like frosted glass, and in dark mode the settings window is too. This needs Windows 11 version 22H2 or later, with transparency effects switched on in **Settings > Personalization > Colors** in Windows. Otherwise they are solid. Windows may also make them solid to save the battery.
 
-The see-through look needs Windows 11 version 22H2 or later, with transparency effects switched on in the same place. Otherwise the menu and the window stay solid. Windows may also make them solid to save the battery.
+**Same as Windows** follows the **Windows mode** in that same place, not the app mode. If you change it while the settings window of Sound Picker is open, close that window and open it again.
 
 ## Good to know
 
@@ -188,7 +188,7 @@ dotnet publish -c Release -r win-x64 --self-contained -p:PublishSingleFile=true 
 | `DeviceNames.cs` | Renames devices |
 | `HotKeys.cs` | Alt+1 to Alt+9 and Alt+~ in all programs |
 | `DeviceWatcher.cs` | Receives Windows' reports about device changes |
-| `DevicesWindow.cs` | Settings window: which devices to show, their volume when chosen, and the options; light, dark or see-through |
+| `DevicesWindow.cs` | Settings window: which devices to show, their volume when chosen, the choice of light or dark, and the options |
 | `DeviceVolume.cs` | Reads, changes and follows a device's volume |
 | `SoundCopy.cs` | Plays the same sound on a second device |
 | `PcVolume.cs` | Lowers the sound on the PC for Bluetooth speakers that ignore the volume |
@@ -209,7 +209,7 @@ dotnet publish -c Release -r win-x64 --self-contained -p:PublishSingleFile=true 
 - **Headphone buttons** are recognised by an undocumented mark that Windows puts on volume changes from Bluetooth devices. The Windows volume popup is found by its window type and size, because Windows has no official way to hide it. A Windows update could break either; volume keys would still work.
 - **The Lenovo microphone popup** belongs to Lenovo's hotkey software, which also handles the key itself. Sound Picker reacts to the microphone being muted in Windows, and finds the popup by its window type. A Lenovo update could make the popup visible again.
 - **The second device** gets a digital copy of what plays on the first one, through [WASAPI loopback](https://learn.microsoft.com/windows/win32/coreaudio/loopback-recording). No microphone is used, and nothing is stored.
-- **The blur of the see-through menu** is drawn by Windows itself ([`DWMWA_SYSTEMBACKDROP_TYPE`](https://learn.microsoft.com/windows/win32/api/dwmapi/ne-dwmapi-dwmwindowattribute)), only while the menu is open. The settings window uses `SetWindowCompositionAttribute` instead, which Microsoft doesn't document; if a Windows update breaks it, untick the option.
+- **The blur of the see-through menu** is drawn by Windows itself ([`DWMWA_SYSTEMBACKDROP_TYPE`](https://learn.microsoft.com/windows/win32/api/dwmapi/ne-dwmapi-dwmwindowattribute)), only while the menu is open. The settings window uses `SetWindowCompositionAttribute` instead, which Microsoft doesn't document; if a Windows update breaks it, switch off transparency effects in Windows or choose **Light**.
 - **Settings** are in `%APPDATA%\SoundPicker\settings.json`.
 - **The log** is in `%LOCALAPPDATA%\SoundPicker\log.txt`.
 

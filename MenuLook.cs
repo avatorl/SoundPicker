@@ -15,11 +15,21 @@ public enum IconStatus { InUse, Connecting, NoAnswer, NoDevice }
 public readonly record struct IconLook(DeviceKind Kind, IconStatus Status, int Size,
     bool SoundOff = false, bool MicrophoneOff = false, int VolumeStep = 10, bool TwoDevices = false);
 
+// Light or dark: the same as Windows, or always one of them.
+public enum Look { SameAsWindows, Light, Dark }
+
 public static class Theme
 {
     // Windows has two separate choices of light or dark: one for apps, and one for Windows itself (the taskbar and
-    // what opens from it). Everything in this program follows the second one, so that it all looks the same.
-    public static bool WindowsIsLight => IsOn("SystemUsesLightTheme", false);
+    // what opens from it). Everything in this program follows the second one, unless the user chose light or dark
+    // in the settings window.
+    public static Look Choice { get; set; }
+    public static bool IsLight => Choice switch
+    {
+        Look.Light => true,
+        Look.Dark => false,
+        _ => IsOn("SystemUsesLightTheme", false)
+    };
 
     // Whether the menu and the settings window can be made of glass: transparency effects are switched on in Windows (Settings >
     // Personalization > Colors), and this is Windows 11 22H2 or later. Otherwise they are solid.

@@ -69,7 +69,7 @@ public class VolumeBar : Form
         if (!Visible || iconOnly != _iconOnly)
         {
             _iconOnly = iconOnly;
-            _colors = new MenuColors(Theme.WindowsIsLight);
+            _colors = new MenuColors(Theme.IsLight);
             BackColor = _colors.Back;
             Place(Screen.PrimaryScreen?.Bounds ?? Screen.AllScreens[0].Bounds);
         }

@@ -76,6 +76,7 @@ public class TrayApp : ApplicationContext
     public TrayApp(EventWaitHandle openRequested)
     {
         DeviceNames.Use(_settings);
+        Theme.Choice = _settings.Look;
         _drop = new SilentDrop(muted => { _settings.Silenced = [.. muted]; _settings.Save(); });
         _pcVolume = new PcVolume(() => _settings.PcVolume, () => _settings.PcVolumeEnded);
         _pcVolume.Refresh();
@@ -346,7 +347,7 @@ public class TrayApp : ApplicationContext
     void FillMenu(List<AudioDevice> devices, string? output, string? input)
     {
         _menuShows = Summary(devices, output, input);
-        var colors = new MenuColors(Theme.WindowsIsLight, _settings.SeeThroughMenu && Theme.GlassIsPossible);
+        var colors = new MenuColors(Theme.IsLight, Theme.GlassIsPossible);
         _menu.UseLook(colors);
         _menu.SuspendLayout();
         ClearMenu();
@@ -443,11 +444,7 @@ public class TrayApp : ApplicationContext
             () => _volumeKeys != null, SwitchVolumeKeys),
         new(() => "Show an icon on the screen when the microphone is turned off or on (hides the Lenovo popup)", () => ShowsMicrophone,
             () => _settings.ShowMicrophoneIcon = !ShowsMicrophone),
-        new(() => "Stay silent when Bluetooth headphones or speakers disconnect", () => _settings.StaySilent, SwitchStaySilent),
-        new(() => "See-through menu and settings window"
-                + (!Theme.GlassIsPossible ? "  (transparency effects are off in Windows, or Windows is too old)"
-                    : Theme.WindowsIsLight ? "  (in light mode only the menu)" : ""),
-            () => _settings.SeeThroughMenu, () => _settings.SeeThroughMenu = !_settings.SeeThroughMenu)
+        new(() => "Stay silent when Bluetooth headphones or speakers disconnect", () => _settings.StaySilent, SwitchStaySilent)
     ];
 
     // Turns the key combinations on or off.
@@ -485,11 +482,27 @@ public class TrayApp : ApplicationContext
         if (_devicesWindow == null)
         {
             // Light or dark, like the menu. Asked each time, because the user may have changed it.
-            Application.SetColorMode(Theme.WindowsIsLight ? SystemColorMode.Classic : SystemColorMode.Dark);
-            _devicesWindow = new DevicesWindow(_settings, () => { _outputInUse = null; UpdateIcon(); }, _pcVolume.Refresh, Options());
+            Application.SetColorMode(Theme.IsLight ? SystemColorMode.Classic : SystemColorMode.Dark);
+            _devicesWindow = new DevicesWindow(_settings, () => { _outputInUse = null; UpdateIcon(); }, _pcVolume.Refresh, ChangeLook, Options());
             _devicesWindow.FormClosed += (_, _) => _devicesWindow = null; // lets its memory be reused
         }
         _devicesWindow.ShowDevices();
+    }
+
+    // Applies the user's choice of light or dark. An open window can't change its colours completely, so the settings
+    // window is opened again in the same place, after the click has been handled.
+    void ChangeLook()
+    {
+        Theme.Choice = _settings.Look;
+        _menu.BeginInvoke(() => Guarded(() =>
+        {
+            if (_devicesWindow is not { } old) return;
+            var place = old.Bounds;
+            old.Close();
+            OpenDevicesWindow();
+            _devicesWindow!.Bounds = place;
+            _devicesWindow.FocusLook();
+        }));
     }
 
     // ---- Switching ----

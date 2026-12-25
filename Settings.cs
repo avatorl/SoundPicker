@@ -41,8 +41,8 @@ public class Settings
     // Whether the PC stays silent when a Bluetooth device in use disconnects by itself. Off until the user asks for it.
     public bool StaySilent { get; set; }
 
-    // Whether what is behind the menu and the settings window shines through, blurred. Otherwise they are solid grey.
-    public bool SeeThroughMenu { get; set; }
+    // Whether the program is light or dark, or follows Windows.
+    public Look Look { get; set; }
 
     // IDs of devices that are muted for that reason right now.
     public List<string> Silenced { get; set; } = [];

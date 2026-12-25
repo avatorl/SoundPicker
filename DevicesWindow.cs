@@ -1,7 +1,7 @@
 // The settings window: lists every sound device, wired and Bluetooth, with a tick box
 // for each one that should appear when the tray icon is clicked. Below the list are the
-// volumes that headphones and speakers get when they are chosen, the options of the program as
-// tick boxes, and the version, which opens the GitHub page.
+// volumes that headphones and speakers get when they are chosen, the choice of light or dark, the
+// options of the program as tick boxes, and the version, which opens the GitHub page.
 
 using System.Runtime.InteropServices;
 
@@ -62,7 +62,8 @@ class DeviceList : ListView
 public class DevicesWindow : Form
 {
     readonly Settings _settings;
-    readonly Action _kindChanged, _pcVolumeChanged;
+    readonly Action _kindChanged, _pcVolumeChanged, _lookChanged;
+    readonly List<RadioButton> _looks = []; // the choices of light or dark
     readonly MenuColors _colors = new(!Application.IsDarkModeEnabled); // the same colours as the menu
     readonly DeviceList _list;
     readonly Label _note = new()
@@ -77,8 +78,9 @@ public class DevicesWindow : Form
     readonly Font _symbols = new("Segoe MDL2 Assets", 12f);
     bool _loading = true;
 
-    public DevicesWindow(Settings settings, Action kindChanged, Action pcVolumeChanged, List<WindowOption> options)
+    public DevicesWindow(Settings settings, Action kindChanged, Action pcVolumeChanged, Action lookChanged, List<WindowOption> options)
     {
+        _lookChanged = lookChanged;
         _pcVolumeChanged = pcVolumeChanged;
         _kindChanged = kindChanged;
         _settings = settings;
@@ -107,6 +109,7 @@ public class DevicesWindow : Form
         Controls.Add(_list);
         Controls.Add(_note);
         Controls.Add(VolumeRow());
+        Controls.Add(LookRow());
         Controls.Add(OptionRows(options));
         Controls.Add(LinkRow());
         _list.MouseUp += (_, e) =>
@@ -120,12 +123,12 @@ public class DevicesWindow : Form
         _list.AfterLabelEdit += (_, e) => FinishRename(e);
     }
 
-    // Makes the window solid grey or, if the user wants that, see-through like the menu. That works only in dark
+    // Makes the window see-through like the menu, or solid grey if that isn't possible. See-through works only in dark
     // mode: Windows draws the list and boxes as if on a solid window, and on glass only light text stays visible.
     // Black then means "nothing here", so that the glass behind it can be seen.
     void UseBackground()
     {
-        var glass = _settings.SeeThroughMenu && !_colors.Light && Theme.GlassIsPossible;
+        var glass = !_colors.Light && Theme.GlassIsPossible;
         BackColor = _list.BackColor = glass ? Color.Black : _colors.Back;
         // On a dark window the text is light grey, because white is too bright for this much text. On glass a darker
         // grey is used, because Windows adds the brightness of the glass to it; the result looks the same.
@@ -143,7 +146,6 @@ public class DevicesWindow : Form
             Native.SetWindowCompositionAttribute(Handle, ref change);
         }
         finally { Marshal.FreeHGlobal(place); }
-        Invalidate(true);
     }
 
     // The line at the bottom, with a number box for each start volume.
@@ -181,6 +183,30 @@ public class DevicesWindow : Form
         return row;
     }
 
+    // The choice of light or dark, on one line.
+    FlowLayoutPanel LookRow()
+    {
+        var row = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, Padding = new Padding(7, 0, 7, 3) };
+        row.Controls.Add(new Label { Text = "Light or dark:  ", AutoSize = true, Margin = new Padding(3, 4, 3, 3) });
+        foreach (var (look, text) in new[] { (Look.SameAsWindows, "Same as Windows"), (Look.Light, "Light"), (Look.Dark, "Dark") })
+        {
+            var button = new RadioButton { Text = text, AutoSize = true, Checked = _settings.Look == look, AccessibleName = $"Light or dark: {text}" };
+            button.CheckedChanged += (_, _) =>
+            {
+                if (!button.Checked) return; // the one that was chosen before
+                _settings.Look = look;
+                Save();
+                _lookChanged();
+            };
+            _looks.Add(button);
+            row.Controls.Add(button);
+        }
+        return row;
+    }
+
+    // Puts the keyboard back on the choice of light or dark, after the window was opened again because of it.
+    public void FocusLook() => _looks.Find(b => b.Checked)?.Focus();
+
     // The tick boxes for the options, one below the other.
     FlowLayoutPanel OptionRows(List<WindowOption> options)
     {
@@ -195,7 +221,6 @@ public class DevicesWindow : Form
             {
                 Try(option.Switch, "This option could not be changed. Please try again.");
                 ShowOption();
-                UseBackground();
                 Save();
             };
             rows.Controls.Add(box);
