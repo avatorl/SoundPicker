@@ -25,6 +25,9 @@ public class DeviceVolume : IDisposable, IAudioEndpointVolumeCallback
     // "Watch", and is called on one of Windows' own threads as well. PcVolume.cs uses it.
     public Action<float>? Moved { get; set; }
 
+    // Receives whether the device is muted, each time any program switches that. The same rules apply.
+    public Action<bool>? MuteSwitched { get; set; }
+
     // Volume from 0 to 100, on the same scale that Windows shows.
     public int Percent
     {
@@ -64,9 +67,11 @@ public class DeviceVolume : IDisposable, IAudioEndpointVolumeCallback
             var fromBluetooth = Marshal.PtrToStructure<Guid>(details) == HeadphoneSteps.Bluetooth;
             if (_steps!.Read(level * 100, fromBluetooth, _stepsWanted!(), Environment.TickCount64) is { } better) _correct(better);
         }
-        var now = (Marshal.ReadInt32(details, 16) != 0, StepOf(level));
+        (bool Muted, int Step) now = (Marshal.ReadInt32(details, 16) != 0, StepOf(level));
         if (now == _last) return;
+        var switched = now.Muted != _last.Muted;
         _last = now;
+        if (switched) MuteSwitched?.Invoke(now.Muted);
         _changed?.Invoke();
     }
 
@@ -78,7 +83,8 @@ public class DeviceVolume : IDisposable, IAudioEndpointVolumeCallback
 }
 
 // Follows the volume of the device in use, also when another device is chosen.
-public class VolumeWatch(Action changed, Func<bool>? stepsWanted = null, Action<int>? correct = null) : IDisposable
+public class VolumeWatch(Action changed, Func<bool>? stepsWanted = null, Action<int>? correct = null,
+    Action<bool>? muteSwitched = null) : IDisposable
 {
     string? _id;
     DeviceVolume? _volume;
@@ -90,6 +96,7 @@ public class VolumeWatch(Action changed, Func<bool>? stepsWanted = null, Action<
         {
             Dispose();
             _volume = id == null ? null : DeviceVolume.Open(id);
+            if (_volume != null) _volume.MuteSwitched = muteSwitched;
             _volume?.Watch(changed, stepsWanted, correct);
             _id = id;
         }

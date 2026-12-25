@@ -71,6 +71,7 @@ public static class Theme
             {
                 if (look.Kind == DeviceKind.Headphones) DrawHeadphones(g);
                 else if (look.Kind == DeviceKind.Screen) DrawScreen(g);
+                else if (look.Kind == DeviceKind.Microphone) DrawMicrophone(g);
                 else DrawSpeaker(g);
             }
 
@@ -123,6 +124,16 @@ public static class Theme
         using var frame = new Pen(Color.Black, 1.7f) { LineJoin = LineJoin.Round };
         g.DrawRectangle(frame, 2.6f, 3.4f, 10.8f, 7);
         g.FillRectangle(Brushes.Black, 5, 12, 6, 1.7f);
+    }
+
+    // A microphone in its holder, on a stand. Only VolumeBar.cs uses it, not the tray icon.
+    static void DrawMicrophone(Graphics g)
+    {
+        FillRounded(g, Brushes.Black, 5.7f, 1.4f, 4.6f, 8, 2.2f);
+        using var holder = new Pen(Color.Black, 1.5f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+        g.DrawArc(holder, 3.4f, 2.9f, 9.2f, 9, 0, 180);
+        g.DrawLine(holder, 8, 12, 8, 14.2f);
+        g.DrawLine(holder, 5.4f, 14.4f, 10.6f, 14.4f);
     }
 
     static void FillRounded(Graphics g, Brush brush, float x, float y, float width, float height, float radius)

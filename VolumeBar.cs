@@ -1,5 +1,6 @@
-// The bar that appears on the screen while the volume keys or headphone buttons are used: the icon of the device
-// in use, the volume as a line, and the percentage. It disappears by itself.
+// The bar that appears on the screen while the volume keys or headphone buttons are used: the icon of the
+// device in use, the volume as a line, and the percentage. When the microphone was turned off or on, it
+// becomes a small square with only a microphone icon. It disappears by itself.
 
 using System.Drawing.Drawing2D;
 
@@ -15,6 +16,7 @@ public class VolumeBar : Form
     IconLook _iconLook;
     int _percent;
     bool _muted;
+    bool _iconOnly; // the microphone has no volume line, only its icon in a small square
 
     public VolumeBar()
     {
@@ -49,14 +51,29 @@ public class VolumeBar : Form
     public void ShowVolume(DeviceKind kind, int percent, bool muted)
     {
         (_percent, _muted) = (percent, muted);
-        if (!Visible)
+        // The same icon as near the clock, only larger.
+        Appear(new IconLook(kind, IconStatus.InUse, Px(32), muted || percent == 0, false, (int)Math.Round(percent / 10f)), false);
+    }
+
+    // Shows whether the microphone is off or on now. When off, the icon is crossed out and has the
+    // red ring that the icon near the clock gets too.
+    public void ShowMicrophone(bool off) =>
+        Appear(new IconLook(DeviceKind.Microphone, IconStatus.InUse, Px(32), off, off), true);
+
+    // Shows the window with this icon, or updates it if it is already visible. Volume and microphone share
+    // one window, so they can never cover each other.
+    void Appear(IconLook look, bool iconOnly)
+    {
+        // Placed again also when it changes between the wide bar and the small square.
+        if (!Visible || iconOnly != _iconOnly)
         {
+            _iconOnly = iconOnly;
             _colors = new MenuColors(Theme.AppsAreLight);
             BackColor = _colors.Back;
             Place(Screen.PrimaryScreen?.Bounds ?? Screen.AllScreens[0].Bounds);
         }
-        // The same icon as near the clock, only larger. Redrawn only when it looks different.
-        var look = new IconLook(kind, IconStatus.InUse, Px(32), muted || percent == 0, false, (int)Math.Round(percent / 10f));
+        // Redrawn only when it looks different.
+        look = look with { Size = Px(32) }; // the bar may just have moved to a screen with another scaling
         if (_icon == null || look != _iconLook)
         {
             _icon?.Dispose();
@@ -75,7 +92,7 @@ public class VolumeBar : Form
     void Place(Rectangle screen)
     {
         Location = screen.Location; // first onto that screen, so that its scaling is used below
-        var size = new Size(Px(340), Px(56));
+        var size = new Size(Px(_iconOnly ? 56 : 340), Px(56));
         Bounds = new Rectangle(new Point(screen.Left + (screen.Width - size.Width) / 2,
             screen.Bottom - screen.Height / 5 - size.Height), size);
         // Asks Windows 11 for rounded corners (setting 33, value 2); older versions ignore this.
@@ -97,14 +114,19 @@ public class VolumeBar : Form
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
         var middle = Height / 2f;
-        if (_icon != null) g.DrawIconUnstretched(_icon, new Rectangle(Px(14), (Height - _icon.Height) / 2, _icon.Width, _icon.Height));
+        if (_icon != null)
+        {
+            var left = _iconOnly ? (Width - _icon.Width) / 2 : Px(14);
+            g.DrawIconUnstretched(_icon, new Rectangle(left, (Height - _icon.Height) / 2, _icon.Width, _icon.Height));
+        }
+        if (_iconOnly) return;
 
         // The filled part is blue, or grey when muted, like the sliders in the menu.
-        float left = Px(64), right = Width - Px(72);
+        float start = Px(64), end = Width - Px(72);
         using var rest = new Pen(_colors.Line, Px(6)) { StartCap = LineCap.Round, EndCap = LineCap.Round };
         using var filled = new Pen(_muted ? _colors.Faint : Color.FromArgb(0, 120, 230), Px(6)) { StartCap = LineCap.Round, EndCap = LineCap.Round };
-        g.DrawLine(rest, left, middle, right, middle);
-        if (_percent > 0) g.DrawLine(filled, left, middle, left + (right - left) * _percent / 100f, middle);
+        g.DrawLine(rest, start, middle, end, middle);
+        if (_percent > 0) g.DrawLine(filled, start, middle, start + (end - start) * _percent / 100f, middle);
 
         using var font = new Font("Segoe UI Semibold", Px(_muted ? 14 : 18), GraphicsUnit.Pixel);
         TextRenderer.DrawText(g, _muted ? "muted" : _percent == 0 ? "off" : $"{_percent}%", font, new Rectangle(Width - Px(64), 0, Px(58), Height), _colors.Text,

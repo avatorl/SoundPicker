@@ -45,6 +45,7 @@ public class TrayApp : ApplicationContext
     VolumeKeys? _volumeKeys; // nothing while switched off
     VolumeBar? _volumeBar;   // created when it is first needed
     readonly VolumePopup _windowsPopup = new(); // hides the volume popup of Windows
+    readonly VolumePopup _lenovoPopup = new(lenovo: true); // hides the microphone popup of Lenovo laptops
     readonly PcVolume _pcVolume; // lowers the sound for speakers that ignore the volume
     readonly SilentDrop _drop; // keeps the PC silent when Bluetooth headphones disconnect
     // Runs once after the sound has come back, before the devices muted meanwhile are turned on again.
@@ -70,7 +71,7 @@ public class TrayApp : ApplicationContext
         _pcVolume = new PcVolume(() => _settings.PcVolume, () => _settings.PcVolumeEnded);
         _pcVolume.Refresh();
         _soundVolume = new VolumeWatch(ReportChange, () => _settings.UseVolumeSteps, HeadphoneButtonPressed);
-        _micVolume = new VolumeWatch(ReportChange);
+        _micVolume = new VolumeWatch(ReportChange, muteSwitched: MicrophoneSwitched);
         _ = _menu.Handle; // creates the menu window now, so other threads can hand work to it
         _menu.Opened += (_, _) => RoundCorners(_menu);
         // Emptied only after the click that closed the menu has been handled.
@@ -259,6 +260,29 @@ public class TrayApp : ApplicationContext
         catch (InvalidOperationException) { } // the program is closing
     }
 
+    // The user's choice, or until there is one, whether this is a Lenovo laptop with its own popup. Checked each
+    // time, because Lenovo's software may start later than this program.
+    bool ShowsMicrophone => _settings.ShowMicrophoneIcon ?? _lenovoPopup.Exists;
+
+    // Windows calls this when the microphone in use was turned off or on, by a key on the keyboard or by any
+    // program. On Lenovo laptops the key is handled by Lenovo's own software, so there is no key press to
+    // catch; the result is what counts. The icon is shown on the main thread.
+    void MicrophoneSwitched(bool off)
+    {
+        if (!ShowsMicrophone) return;
+        _lenovoPopup.HideForNow(); // first, because it is about to appear
+        try
+        {
+            _menu.BeginInvoke(() => Guarded(() =>
+            {
+                if (_menu.Visible) return; // the open menu already shows it
+                _volumeBar ??= new VolumeBar();
+                _volumeBar.ShowMicrophone(off);
+            }));
+        }
+        catch (InvalidOperationException) { } // the program is closing
+    }
+
     // Shows the volume of the output in use on the screen for a moment, if the user wants the larger steps and bar.
     void ShowVolumeBar(string id, int percent, bool muted)
     {
@@ -371,6 +395,8 @@ public class TrayApp : ApplicationContext
         new(() => "Volume keys and headphone buttons in larger steps (0, 10, 20 … 100%)"
                 + (_volumeKeys?.Taken == true ? "  (used by another program)" : ""),
             () => _volumeKeys != null, SwitchVolumeKeys),
+        new(() => "Show an icon on the screen when the microphone is turned off or on (hides the Lenovo popup)", () => ShowsMicrophone,
+            () => _settings.ShowMicrophoneIcon = !ShowsMicrophone),
         new(() => "Stay silent when Bluetooth headphones or speakers disconnect", () => _settings.StaySilent, SwitchStaySilent)
     ];
 
@@ -655,6 +681,7 @@ public class TrayApp : ApplicationContext
         _volumeKeys?.Dispose();
         _volumeBar?.Dispose();
         _windowsPopup.Dispose();
+        _lenovoPopup.Dispose();
         _release.Stop();
         _drop.End(); // no device may stay muted when nothing is left to turn it on again
         _tray.Visible = false; // otherwise a dead icon lingers in the tray

@@ -77,6 +77,12 @@ To get the normal Windows steps of 2 back, untick the option. The normal steps a
 
 The volume buttons on Bluetooth headphones use the same steps, and the bar replaces the Windows volume popup. This works with headphones that share their volume with Windows. Some headphones keep it to themselves; then Windows and Sound Picker don't notice the buttons. The headphone buttons were tested with a couple of headphone models only, so they may behave differently with yours.
 
+### Microphone off and on
+
+When the microphone in use is turned off or on, for example with the microphone key on your keyboard, a microphone icon appears in the same place as the volume bar. When the microphone is off, the icon is crossed out and has a red ring. It also appears when another program switches the microphone in Windows. On Lenovo laptops it replaces Lenovo's own small popup; this was tested on one ThinkPad.
+
+This is on at first only on Lenovo laptops that have that popup. Elsewhere, tick **Show an icon on the screen when the microphone is turned off or on** in **Settings** to use it. If your laptop shows a microphone popup of its own, you will then see both, because Sound Picker can hide only Lenovo's. Muting yourself inside a meeting app usually doesn't change the microphone in Windows, so no icon appears then.
+
 ### Bluetooth speakers that are always at full volume
 
 Some Bluetooth speakers ignore the volume that Windows sends them: they are silent at 0% and equally loud at any other level. To fix that, open **Settings…** and click the computer symbol in the speaker's line, in the **Volume on PC** column. The symbol turns blue. The slider, the volume keys and the Windows volume then work as usual.
@@ -114,6 +120,7 @@ The lower part of the **Settings** window lets you:
 - start Sound Picker with Windows
 - turn the Alt key shortcuts on or off
 - choose between larger steps and the normal Windows steps for the volume keys and headphone buttons
+- show an icon on the screen when the microphone is turned off or on
 - keep the PC silent when Bluetooth headphones or speakers disconnect
 - see the version, and click it to open this page
 
@@ -159,9 +166,9 @@ dotnet publish -c Release -r win-x64 --self-contained -p:PublishSingleFile=true 
 | `VolumeSlider.cs` | Volume sliders in the menu |
 | `VolumeKeys.cs` | Larger steps for the volume keys |
 | `HeadphoneSteps.cs` | The same steps for the buttons on Bluetooth headphones |
-| `VolumePopup.cs` | Hides the Windows volume popup when headphone buttons are used |
+| `VolumePopup.cs` | Hides the Windows volume popup when headphone buttons are used, and the Lenovo microphone popup |
 | `SilentDrop.cs` | Keeps the PC silent when a Bluetooth device disconnects |
-| `VolumeBar.cs` | The volume bar on the screen |
+| `VolumeBar.cs` | The volume and microphone bar on the screen |
 | `AppInfo.cs` | Version number and link to this page |
 | `CoreAudio.cs` | Definitions of the Windows sound interfaces |
 | `MenuLook.cs` | Tray icons, and light and dark menu appearance |
@@ -170,6 +177,7 @@ dotnet publish -c Release -r win-x64 --self-contained -p:PublishSingleFile=true 
 - **Connecting** uses the documented driver request [`KSPROPERTY_ONESHOT_RECONNECT`](https://learn.microsoft.com/windows-hardware/drivers/audio/ksproperty-oneshot-reconnect).
 - **Switching** uses `IPolicyConfig`, an interface Microsoft doesn't document. Windows has no official alternative, so a future Windows update could break it.
 - **Headphone buttons** are recognised by an undocumented mark that Windows puts on volume changes from Bluetooth devices. The Windows volume popup is found by its window type and size, because Windows has no official way to hide it. A Windows update could break either; volume keys would still work.
+- **The Lenovo microphone popup** belongs to Lenovo's hotkey software, which also handles the key itself. Sound Picker reacts to the microphone being muted in Windows, and finds the popup by its window type. A Lenovo update could make the popup visible again.
 - **Settings** are in `%APPDATA%\SoundPicker\settings.json`.
 - **The log** is in `%LOCALAPPDATA%\SoundPicker\log.txt`.
 

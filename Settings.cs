@@ -30,6 +30,11 @@ public class Settings
     // Off until the user asks for it, because people don't expect this program to change those keys.
     public bool UseVolumeSteps { get; set; }
 
+    // Whether an icon on the screen tells that the microphone was turned off or on, instead of the popup
+    // of Lenovo laptops. Nothing until the user chooses; it is then on only where that popup exists.
+    // Popups of other brands can't be hidden, so there the user could see two at once.
+    public bool? ShowMicrophoneIcon { get; set; }
+
     // Whether the PC stays silent when a Bluetooth device in use disconnects by itself. Off until the user asks for it.
     public bool StaySilent { get; set; }
 
