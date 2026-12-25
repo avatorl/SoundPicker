@@ -5,7 +5,7 @@ using System.Runtime.InteropServices;
 namespace SoundPicker;
 
 // Reads and changes the volume of one device.
-public class DeviceVolume : IDisposable, IAudioEndpointVolumeCallback
+public class DeviceVolume : IVolume, IAudioEndpointVolumeCallback
 {
     readonly IAudioEndpointVolume _volume;
     Guid _source = Guid.Empty; // Windows lets a program sign its changes; not needed here

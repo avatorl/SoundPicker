@@ -1,4 +1,5 @@
-// The volume slider shown under each heading in the menu, for the device in use.
+// The volume slider shown under each heading in the menu, for the device in use. While two devices play the
+// same sound, it changes both, and each of them has its own slider below its name.
 // Drag it, click on it, turn the mouse wheel or use the arrow keys. Click the symbol to mute.
 
 using System.Drawing.Drawing2D;
@@ -9,7 +10,7 @@ namespace SoundPicker;
 // The slider itself: a mute symbol, a bar with a round handle, and the percentage.
 class VolumeSlider : Control
 {
-    readonly DeviceVolume _device;
+    readonly IVolume _device;
     readonly MenuColors _colors;
     readonly bool _microphone;
     readonly System.Windows.Forms.Timer _refresh = new() { Interval = 300 };
@@ -20,7 +21,8 @@ class VolumeSlider : Control
     // Whether the user is moving the handle right now.
     public bool IsDragging { get; private set; }
 
-    public VolumeSlider(DeviceVolume device, Flow flow, MenuColors colors)
+    // "name" is the device, if the slider belongs to one of two; screen readers say it.
+    public VolumeSlider(IVolume device, Flow flow, MenuColors colors, string? name = null)
     {
         _device = device;
         _colors = colors;
@@ -29,7 +31,7 @@ class VolumeSlider : Control
             | ControlStyles.ResizeRedraw | ControlStyles.Selectable, true);
         BackColor = colors.Back;
         AccessibleRole = AccessibleRole.Slider;
-        AccessibleName = _microphone ? "Microphone volume" : "Sound volume";
+        AccessibleName = name != null ? $"Volume of {name}" : _microphone ? "Microphone volume" : "Sound volume";
         _percent = device.Percent;
         _muted = device.Muted;
         // Follows changes made elsewhere, such as with the volume keys, while the menu is open.

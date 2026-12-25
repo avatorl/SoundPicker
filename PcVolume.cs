@@ -3,6 +3,7 @@
 // 0% is equally loud. For the devices the user marked, this file lowers the sound of each program
 // on the PC instead, so that it follows the normal volume of the device. Other devices are never touched.
 
+using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 
 namespace SoundPicker;
@@ -14,7 +15,7 @@ namespace SoundPicker;
 public class PcVolume(Func<List<string>> marked, Func<List<string>> unmarked) : IDisposable
 {
     readonly Lock _gate = new();
-    readonly Dictionary<string, PcVolumeFollower> _followed = []; // by device ID
+    readonly ConcurrentDictionary<string, PcVolumeFollower> _followed = []; // by device ID
     int _requested; // 1 while a check is waiting to run
     bool _closed;
 
@@ -24,6 +25,10 @@ public class PcVolume(Func<List<string>> marked, Func<List<string>> unmarked) : 
     {
         if (Interlocked.Exchange(ref _requested, 1) == 0) Task.Run(Update);
     }
+
+    // How much the sound of programs on a device is lowered now: 1 is not at all, 0 is silent.
+    // Can be asked from any thread, and answers at once.
+    public float StrengthOn(string id) => _followed.TryGetValue(id, out var follower) ? follower.Strength : 1;
 
     void Update()
     {
@@ -40,7 +45,7 @@ public class PcVolume(Func<List<string>> marked, Func<List<string>> unmarked) : 
                 // Stops following devices that disconnected.
                 foreach (var id in _followed.Keys.Where(id => wanted.All(d => d.Id != id)).ToList())
                 {
-                    _followed.Remove(id, out var follower);
+                    _followed.TryRemove(id, out var follower);
                     follower!.Dispose();
                 }
                 foreach (var device in wanted)
@@ -127,8 +132,11 @@ public class PcVolumeFollower : IAudioSessionNotification, IDisposable
     // Called by Windows when a program starts to use the device, normally before it is heard.
     void IAudioSessionNotification.OnSessionCreated(object session)
     {
-        if (!_closed) SetStrength(session, _full ? 1 : _strength);
+        if (!_closed) SetStrength(session, Strength);
     }
+
+    // The strength that programs on this device have now.
+    public float Strength => _full ? 1 : _strength;
 
     // Switches between following the volume and giving all programs their full sound.
     public void SetFull(bool full)
@@ -141,7 +149,7 @@ public class PcVolumeFollower : IAudioSessionNotification, IDisposable
     void Apply()
     {
         lock (_gate)
-            if (!_closed) SetAll(_full ? 1 : _strength);
+            if (!_closed) SetAll(Strength);
     }
 
     // Asks Windows for all programs that use the device and sets the strength of each. A list

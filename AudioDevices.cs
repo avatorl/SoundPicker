@@ -38,6 +38,13 @@ public static class AudioDevices
     static readonly PropertyKey FormFactor = new("1da5d803-d492-4edd-8c23-e0c0ffee7f0e", 0);
     static readonly PropertyKey ContainerId = new("8c7ed206-3f8a-4827-b3ab-ae9e1faefc6c", 2);
 
+    // Added to the name of the low-quality part of a Bluetooth gadget that is meant for phone calls.
+    public const string CallSuffix = " (call quality)";
+
+    // Names the user gave to devices; DeviceNames.cs explains the keys. Other threads read this list,
+    // so it is replaced as a whole and never changed.
+    public static Dictionary<string, RenamedDevice> CustomNames { get; set; } = [];
+
     // Gives a Windows object back at once, instead of holding its memory until .NET cleans up.
     internal static void Free(object? windowsObject)
     {
@@ -63,7 +70,8 @@ public static class AudioDevices
     // Lists all sound devices: wired ones, including those not plugged in now, and paired Bluetooth ones.
     public static List<AudioDevice> List()
     {
-        var found = new List<(AudioDevice Device, string Path)>();
+        // "FirstName" is the name before the user changed it, so that renaming doesn't affect the comparisons below.
+        var found = new List<(AudioDevice Device, string Path, string FirstName)>();
         var enumerator = NewEnumerator();
         foreach (var flow in new[] { Flow.Output, Flow.Input })
         {
@@ -95,30 +103,31 @@ public static class AudioDevices
             .Select(f => f.Device.Container).ToHashSet();
 
         // Windows also keeps old records of wired devices, often several with the same name.
-        var usableNames = found.Where(f => f.Device.IsActive).Select(f => (f.Device.Flow, f.Device.Name)).ToHashSet();
+        var usableNames = found.Where(f => f.Device.IsActive).Select(f => (f.Device.Flow, f.FirstName)).ToHashSet();
 
         return found
             .Where(f => f.Device.IsActive || (f.Device.IsBluetooth
                 ? paired.Contains(f.Device.Container)
-                : !usableNames.Contains((f.Device.Flow, f.Device.Name))))
-            .Select(f => f.Device with
-            {
-                HiddenByDefault = f.Device.HiddenByDefault ||
-                    (f.Device.Flow == Flow.Output && IsCallAudio(f.Path) && stereo.Contains(f.Device.Container))
-            })
+                : !usableNames.Contains((f.Device.Flow, f.FirstName))))
             // Old records can repeat a device; keep the most usable one.
-            .GroupBy(d => d.IsBluetooth || d.IsActive ? d.Key : $"{d.Flow}|{d.Name}").Select(g => g.OrderBy(d => d.State switch
+            .GroupBy(f => f.Device.IsBluetooth || f.Device.IsActive ? f.Device.Key : $"{f.Device.Flow}|{f.FirstName}")
+            .Select(g => g.OrderBy(f => f.Device.State switch
             {
                 DeviceState.Active => 0,
                 DeviceState.Unplugged => 1,
                 _ => 2
             }).First())
+            .Select(f => f.Device with
+            {
+                HiddenByDefault = f.Device.HiddenByDefault ||
+                    (f.Device.Flow == Flow.Output && IsCallAudio(f.Path) && stereo.Contains(f.Device.Container))
+            })
             .OrderBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
     }
 
-    // Reads one device's details, together with the path of its driver.
-    static (AudioDevice, string) Read(IMMDevice device, Flow flow)
+    // Reads one device's details, together with the path of its driver and its name before the user changed it.
+    static (AudioDevice, string, string) Read(IMMDevice device, Flow flow)
     {
         device.GetId(out var id);
         device.GetState(out var state);
@@ -127,7 +136,7 @@ public static class AudioDevices
         finally { Free(store); }
     }
 
-    static (AudioDevice, string) Read(IPropertyStore store, string id, DeviceState state, Flow flow)
+    static (AudioDevice, string, string) Read(IPropertyStore store, string id, DeviceState state, Flow flow)
     {
         var path = ReadText(store, DriverPath) ?? "";
         var bluetooth = path.Contains("BTHENUM", StringComparison.OrdinalIgnoreCase)
@@ -137,7 +146,12 @@ public static class AudioDevices
         var name = ReadText(store, FullName) ?? ReadText(store, GadgetName) ?? "Unnamed device";
         var container = ReadGuid(store, ContainerId);
         var key = id;
-        var hidden = !bluetooth && state != DeviceState.Active; // unplugged wired devices appear only if the user ticks them
+        var renamed = CustomNames.GetValueOrDefault(DeviceNames.KeyOf(bluetooth, container, id));
+        // Windows shows a renamed device as "New name (Model)"; this puts the old name back in front.
+        if (renamed != null && renamed.Before.TryGetValue(id, out var before) && name.StartsWith(renamed.Name + " ("))
+            name = before + name[renamed.Name.Length..];
+        // Unplugged wired devices and the "Internal AUX Jack" entries that some drivers add appear only if the user ticks them.
+        var hidden = !bluetooth && (state != DeviceState.Active || name.StartsWith("Internal AUX Jack"));
         if (bluetooth)
         {
             // "HF Audio" and "A2DP SNK" mean the gadget is a phone that plays through this PC,
@@ -145,10 +159,14 @@ public static class AudioDevices
             var raw = ReadText(store, GadgetName) ?? name;
             hidden = raw.EndsWith("HF Audio") || raw.EndsWith("A2DP SNK");
             name = Regex.Replace(raw, @"( Hands-Free( HF Audio)?| A2DP SNK)$", "");
-            if (IsCallAudio(path) && flow == Flow.Output) name += " (call quality)";
+
             if (container != Guid.Empty) key = $"{container}|{flow}|{(IsCallAudio(path) ? "call" : "music")}";
         }
-        return (new AudioDevice(id, key, name, flow, state, bluetooth, container, hidden, KindOf(store, name, flow)), path);
+        // The type comes from the original name, because the model can tell it.
+        var kind = KindOf(store, name, flow);
+        var shown = renamed?.Name ?? name;
+        if (bluetooth && IsCallAudio(path) && flow == Flow.Output) shown += CallSuffix;
+        return (new AudioDevice(id, key, shown, flow, state, bluetooth, container, hidden, kind), path, name);
     }
 
     // Works out what a device looks like from the type Windows reports for it.
@@ -284,7 +302,7 @@ public static class AudioDevices
     static string? ReadText(IPropertyStore store, PropertyKey key)
     {
         if (store.GetValue(ref key, out var value) != 0) return null;
-        try { return value.Type == 31 ? Marshal.PtrToStringUni(value.Pointer) : null; } // 31 = text
+        try { return value.Type == PropVariant.Text ? Marshal.PtrToStringUni(value.Pointer) : null; }
         finally { Native.PropVariantClear(ref value); }
     }
 

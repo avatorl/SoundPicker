@@ -46,11 +46,23 @@ Sound Picker never shows notifications. If something needs your attention, such 
 
 Choosing headphones doesn't change your microphone, and the other way round.
 
+### The same sound on two devices
+
+To hear the same sound on two devices, for example on two headsets, choose the first one as usual. Then open the menu again, hold **Ctrl** and click the second one. It gets a tick and the note "also playing", and the icon near the clock shows a **2**. The menu stays open, so that you can see this; press Esc or click elsewhere to close it. **Ctrl**+click the device again to stop, or another one to use that instead. A normal click on any speaker or headphones also stops it.
+
+![The menu while two devices play the same sound, with a general slider and one for each device](images/menu-two.png)
+
+- The second device is a little late, usually about a tenth of a second. With two headsets nobody notices, but two speakers in one room sound like an echo.
+- Each of the two devices then has its own volume slider below its name. The slider at the top, the volume keys and the mute key change both and keep the difference between them. If you use the normal Windows volume steps, the keys change only the first device.
+- Two Bluetooth devices share one radio, so the sound may drop out if it is weak or busy.
+- Films from some streaming services may stay silent on the second device.
+- If the second device disconnects, it is used again when it comes back. After you exit Sound Picker, only the first device is used.
+
 ## The icon
 
-![The icon's looks: in use, speaker, low volume, sound off, microphone off, connecting, no answer, no device](images/icons.png)
+![The icon's looks: in use, speaker, two devices, low volume, sound off, microphone off, connecting, no answer, no device](images/icons.png)
 
-The shape shows the kind of device: headphones, loudspeaker, or screen. The colour shows its status:
+The shape shows the kind of device: headphones, loudspeaker, or screen. A **2** means that [two devices](#the-same-sound-on-two-devices) play the same sound. The colour shows its status:
 
 | Colour | Meaning |
 | --- | --- |
@@ -79,7 +91,7 @@ The volume buttons on Bluetooth headphones use the same steps, and the bar repla
 
 ### Microphone off and on
 
-When the microphone in use is turned off or on, for example with the microphone key on your keyboard, a microphone icon appears in the same place as the volume bar. When the microphone is off, the icon is crossed out and has a red ring. It also appears when another program switches the microphone in Windows. On Lenovo laptops it replaces Lenovo's own small popup; this was tested on one ThinkPad.
+When the microphone in use is turned off or on, for example with the microphone key on your keyboard, a microphone icon appears in the same place as the volume bar. When the microphone is off, the icon is crossed out and has a red ring. It also appears when another program switches the microphone in Windows. On Lenovo laptops it replaces Lenovo's own small popup, which is also hidden when you choose another microphone; this was tested on one ThinkPad.
 
 This is on at first only on Lenovo laptops that have that popup. Elsewhere, tick **Show an icon on the screen when the microphone is turned off or on** in **Settings** to use it. If your laptop shows a microphone popup of its own, you will then see both, because Sound Picker can hide only Lenovo's. Muting yourself inside a meeting app usually doesn't change the microphone in Windows, so no icon appears then.
 
@@ -110,6 +122,8 @@ Click **Settings…** in the menu. A window lists all your wired, built-in and p
 ![The settings window with a tick box for each device, and below them the start volumes and options](images/settings.png)
 
 Headphones are blue, speakers are green, microphones are brown, and everything else, such as a TV, is grey. TVs and other screens are not ticked at first. Tick one if you want to use its sound.
+
+To rename a device, right-click it in this window, choose **Rename**, type the name and press Enter. Windows and other programs show the new name too, usually followed by the model in brackets. All parts of a Bluetooth device, such as its microphone, get the same name. **Use the original name** in the same menu undoes it. If you pair a Bluetooth device again, or plug a USB device into another port, you may have to rename it again.
 
 Some devices describe themselves wrongly, such as a speaker that claims to be headphones. Right-click the device in this window to correct its type, and the icon will follow.
 
@@ -158,11 +172,14 @@ dotnet publish -c Release -r win-x64 --self-contained -p:PublishSingleFile=true 
 | `Program.cs` | Starts the program and allows only one running copy |
 | `TrayApp.cs` | Tray icon, menu, and waiting for Bluetooth devices |
 | `AudioDevices.cs` | Lists devices, switches the default, requests connections |
+| `DeviceNames.cs` | Renames devices |
 | `HotKeys.cs` | Alt+1 to Alt+9 and Alt+~ in all programs |
 | `DeviceWatcher.cs` | Receives Windows' reports about device changes |
 | `DevicesWindow.cs` | Settings window: which devices to show, their volume when chosen, and the options |
 | `DeviceVolume.cs` | Reads, changes and follows a device's volume |
+| `SoundCopy.cs` | Plays the same sound on a second device |
 | `PcVolume.cs` | Lowers the sound on the PC for Bluetooth speakers that ignore the volume |
+| `PairVolume.cs` | The general volume while two devices play |
 | `VolumeSlider.cs` | Volume sliders in the menu |
 | `VolumeKeys.cs` | Larger steps for the volume keys |
 | `HeadphoneSteps.cs` | The same steps for the buttons on Bluetooth headphones |
@@ -175,9 +192,10 @@ dotnet publish -c Release -r win-x64 --self-contained -p:PublishSingleFile=true 
 | `Settings.cs` | Saved choices, starting with Windows, log file |
 
 - **Connecting** uses the documented driver request [`KSPROPERTY_ONESHOT_RECONNECT`](https://learn.microsoft.com/windows-hardware/drivers/audio/ksproperty-oneshot-reconnect).
-- **Switching** uses `IPolicyConfig`, an interface Microsoft doesn't document. Windows has no official alternative, so a future Windows update could break it.
+- **Switching and renaming** use `IPolicyConfig`, an interface Microsoft doesn't document. Windows has no official alternative, so a future Windows update could break it.
 - **Headphone buttons** are recognised by an undocumented mark that Windows puts on volume changes from Bluetooth devices. The Windows volume popup is found by its window type and size, because Windows has no official way to hide it. A Windows update could break either; volume keys would still work.
 - **The Lenovo microphone popup** belongs to Lenovo's hotkey software, which also handles the key itself. Sound Picker reacts to the microphone being muted in Windows, and finds the popup by its window type. A Lenovo update could make the popup visible again.
+- **The second device** gets a digital copy of what plays on the first one, through [WASAPI loopback](https://learn.microsoft.com/windows/win32/coreaudio/loopback-recording). No microphone is used, and nothing is stored.
 - **Settings** are in `%APPDATA%\SoundPicker\settings.json`.
 - **The log** is in `%LOCALAPPDATA%\SoundPicker\log.txt`.
 

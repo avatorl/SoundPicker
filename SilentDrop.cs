@@ -35,6 +35,9 @@ public class SilentDrop(Action<List<string>> remember)
     // The device that disconnected, while the PC is kept silent.
     public AudioDevice? Dropped => _dropped?.Device;
 
+    // The second device, on which the user wants to hear the same sound. It is never muted.
+    public string? Second { get; set; }
+
     // Called each time Windows reports a change. Muting comes first, so that as little as possible is heard.
     public DropEvent Check(DateTime now)
     {
@@ -116,7 +119,7 @@ public class SilentDrop(Action<List<string>> remember)
     {
         var before = _muted.Count;
         foreach (var id in dropped.Roles.Select(DefaultOutput).Distinct())
-            if (id != null && !dropped.Gadget.Contains(id) && !_muted.Contains(id) && Mute(id)) _muted.Add(id);
+            if (id != null && id != Second && !dropped.Gadget.Contains(id) && !_muted.Contains(id) && Mute(id)) _muted.Add(id);
         if (_muted.Count > before) remember(_muted);
     }
 

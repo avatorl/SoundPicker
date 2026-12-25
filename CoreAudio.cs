@@ -30,6 +30,7 @@ public struct PropertyKey(string group, int id)
 [StructLayout(LayoutKind.Sequential)]
 public struct PropVariant
 {
+    public const ushort Text = 31; // the type number of a text
     public ushort Type;
     public ushort Reserved1, Reserved2, Reserved3;
     public IntPtr Pointer;
@@ -173,6 +174,47 @@ public interface IChannelAudioVolume
     void GetChannelVolume(uint index, out float level);
 }
 
+// Opens a device to play sound, or to read what plays on it.
+[ComImport, Guid("1CB9AD4C-DBFA-4C32-B178-C2F568A703B2"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IAudioClient
+{
+    void Initialize(int shareMode, int flags, long bufferTime, long period, IntPtr format, ref Guid session);
+    void GetBufferSize(out int frames);
+    void UnusedGetStreamLatency(out long latency);
+    void GetCurrentPadding(out int frames);
+    void UnusedIsFormatSupported(int shareMode, IntPtr format, out IntPtr closest);
+    void GetMixFormat(out IntPtr format);
+    void UnusedGetDevicePeriod(out long normal, out long shortest);
+    void Start();
+    void Stop();
+    void Reset();
+    void SetEventHandle(IntPtr signal);
+    void GetService(ref Guid id, [MarshalAs(UnmanagedType.IUnknown)] out object service);
+}
+
+// Takes sound from an opened device. A frame is one sample for each channel (left, right and so on).
+[ComImport, Guid("C8ADBD64-E71E-48A0-A4DE-185C395CD317"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IAudioCaptureClient
+{
+    void GetBuffer(out IntPtr data, out int frames, out int flags, out long position, out long time);
+    void ReleaseBuffer(int frames);
+    void GetNextPacketSize(out int frames);
+}
+
+// Hands sound to an opened device.
+[ComImport, Guid("F294ACFC-3146-4483-A7BF-ADDCA7C260E2"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IAudioRenderClient
+{
+    void GetBuffer(int frames, out IntPtr data);
+    void ReleaseBuffer(int frames, int flags);
+}
+
+// Makes an opened device play slightly faster or slower.
+[ComImport, Guid("F6E4C0A0-46D9-4FB8-BE21-57A3EF2B626C"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IAudioClockAdjustment
+{
+    void SetSampleRate(float rate);
+}
 // Sends requests straight to a sound driver.
 [ComImport, Guid("28F54685-06FD-11D2-B27A-00A0C9223196"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
 public interface IKsControl
@@ -186,7 +228,9 @@ public interface IKsControl
 public interface IPolicyConfig
 {
     void Unused1(); void Unused2(); void Unused3(); void Unused4(); void Unused5();
-    void Unused6(); void Unused7(); void Unused8(); void Unused9(); void Unused10();
+    void Unused6(); void Unused7(); void Unused8();
+    [PreserveSig] int GetPropertyValue([MarshalAs(UnmanagedType.LPWStr)] string id, [MarshalAs(UnmanagedType.Bool)] bool effects, ref PropertyKey key, out PropVariant value);
+    [PreserveSig] int SetPropertyValue([MarshalAs(UnmanagedType.LPWStr)] string id, [MarshalAs(UnmanagedType.Bool)] bool effects, ref PropertyKey key, ref PropVariant value);
     [PreserveSig] int SetDefaultEndpoint([MarshalAs(UnmanagedType.LPWStr)] string id, Role role);
 }
 
@@ -208,6 +252,13 @@ public static class Native
 
     [DllImport("kernel32.dll")]
     public static extern bool CloseHandle(IntPtr handle);
+
+    // Lets a thread that handles sound run on time, also when the PC is busy.
+    [DllImport("avrt.dll", CharSet = CharSet.Unicode, EntryPoint = "AvSetMmThreadCharacteristicsW")]
+    public static extern IntPtr AvSetMmThreadCharacteristics(string task, ref int index);
+
+    [DllImport("avrt.dll")]
+    public static extern bool AvRevertMmThreadCharacteristics(IntPtr handle);
 
     [DllImport("user32.dll")]
     public static extern bool SetForegroundWindow(IntPtr window);

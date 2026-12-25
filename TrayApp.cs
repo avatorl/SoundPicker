@@ -48,6 +48,14 @@ public class TrayApp : ApplicationContext
     readonly VolumePopup _lenovoPopup = new(lenovo: true); // hides the microphone popup of Lenovo laptops
     readonly PcVolume _pcVolume; // lowers the sound for speakers that ignore the volume
     readonly SilentDrop _drop; // keeps the PC silent when Bluetooth headphones disconnect
+    AudioDevice? _second;    // the device that plays the same sound as the one in use, if the user added one
+    bool _secondIsNew;       // it still has to get its start volume
+    SoundCopy? _copy;        // copies the sound to it; nothing while one of the two isn't available
+    VolumeBalance _balance = new(); // how loud the two are compared with each other
+    int _copyFailures;       // how often in a row copying stopped soon after it was started
+    long _copyTriedAt;       // when it was last started, in milliseconds since Windows started
+    // Runs once, some time after copying stopped unexpectedly, to try again.
+    readonly System.Windows.Forms.Timer _copyRetry = new() { Interval = 2000 };
     // Runs once after the sound has come back, before the devices muted meanwhile are turned on again.
     readonly System.Windows.Forms.Timer _release = new() { Interval = 3000 };
     long _reportedAt;        // when Windows last reported a change, to log how fast the reaction was
@@ -67,6 +75,7 @@ public class TrayApp : ApplicationContext
 
     public TrayApp(EventWaitHandle openRequested)
     {
+        DeviceNames.Use(_settings);
         _drop = new SilentDrop(muted => { _settings.Silenced = [.. muted]; _settings.Save(); });
         _pcVolume = new PcVolume(() => _settings.PcVolume, () => _settings.PcVolumeEnded);
         _pcVolume.Refresh();
@@ -74,6 +83,9 @@ public class TrayApp : ApplicationContext
         _micVolume = new VolumeWatch(ReportChange, muteSwitched: MicrophoneSwitched);
         _ = _menu.Handle; // creates the menu window now, so other threads can hand work to it
         _menu.Opened += (_, _) => RoundCorners(_menu);
+        // Ctrl+click on a speaker or headphones leaves the menu open, so that the result can be seen.
+        _menu.Closing += (_, e) => e.Cancel = e.CloseReason == ToolStripDropDownCloseReason.ItemClicked
+            && Control.ModifierKeys == Keys.Control && _menu.Items.Cast<ToolStripItem>().Any(i => i.Selected && i.Tag is Flow.Output);
         // Emptied only after the click that closed the menu has been handled.
         _menu.Closed += (_, _) =>
         {
@@ -82,6 +94,7 @@ public class TrayApp : ApplicationContext
         };
         _menuRefresh.Tick += (_, _) => RefreshMenu();
         _timer.Tick += (_, _) => Guarded(CheckWaiting);
+        _copyRetry.Tick += (_, _) => { _copyRetry.Stop(); Guarded(UpdateCopy); };
         _release.Tick += (_, _) => { _release.Stop(); Guarded(() => _drop.Release()); };
 
         // Turns on devices that were still muted when the PC was switched off, and notes the device in use.
@@ -107,7 +120,7 @@ public class TrayApp : ApplicationContext
     // Asks Windows to report device changes. Tried again when the menu is opened if it fails.
     void StartWatching()
     {
-        try { _watcher ??= new DeviceWatcher(() => { _pcVolume.Refresh(); ReportChange(); }); }
+        try { _watcher ??= new DeviceWatcher(() => { _pcVolume.Refresh(); ReportChange(); }, MicrophoneChosen); }
         catch (COMException e) { Log.Write($"Windows can't report device changes yet: {e.Message}"); }
     }
 
@@ -128,6 +141,7 @@ public class TrayApp : ApplicationContext
         if (_settings.StaySilent) CheckDropped(); // first, so that as little as possible is heard
         if (_waiting.Count > 0) CheckWaiting();
         else UpdateIcon();
+        UpdateCopy();
         RefreshMenu();
         // Follows a microphone (or speaker) that the user picked elsewhere in the meantime.
         foreach (var w in _waiting.Values.Where(w => w is { ConnectedAt: null, Dropped: false })) RememberOtherDefaults(w);
@@ -216,29 +230,36 @@ public class TrayApp : ApplicationContext
         else ChooseByNumber(number);
     });
 
-    // Handles Alt+~ and the mute key: turns the sound of the output in use off or on.
+    // Opens the general volume: that of the output in use, or of both while two devices play the same sound.
+    IVolume? OpenVolume(string id)
+    {
+        if (DeviceVolume.Open(id) is not { } first) return null;
+        return _copy != null && _second != null && DeviceVolume.Open(_second.Id) is { } second ? new PairVolume(first, second, _balance) : first;
+    }
+
+    // Handles Alt+~ and the mute key: turns the sound off or on.
     void SwitchMute()
     {
         if (AudioDevices.GetDefault(Flow.Output) is not { } id) return;
-        using var volume = DeviceVolume.Open(id);
+        using var volume = OpenVolume(id);
         if (volume == null) return;
         volume.Muted = !volume.Muted;
-        ShowVolumeBar(id, volume.Percent, volume.Muted);
+        ShowVolumeBar(id, volume.Percent, volume.Muted, volume is PairVolume);
     }
 
-    // Handles the volume keys: moves the output in use to the next level, or switches its sound off or on.
+    // Handles the volume keys: moves the general volume to the next level, or switches the sound off or on.
     // As in Windows, volume up also ends muting.
     void VolumeKeyPressed(Keys key) => Guarded(() =>
     {
         if (key == Keys.VolumeMute) { SwitchMute(); return; }
         var up = key == Keys.VolumeUp;
         if (AudioDevices.GetDefault(Flow.Output) is not { } id) return;
-        using var volume = DeviceVolume.Open(id);
+        using var volume = OpenVolume(id);
         if (volume == null) return;
         var level = VolumeKeys.NextLevel(volume.Percent, up);
         volume.Percent = level;
         if (up && volume.Muted) volume.Muted = false;
-        ShowVolumeBar(id, level, volume.Muted);
+        ShowVolumeBar(id, level, volume.Muted, volume is PairVolume);
     });
 
     // Windows calls this when a button on Bluetooth headphones changed the volume. The work is passed
@@ -283,13 +304,20 @@ public class TrayApp : ApplicationContext
         catch (InvalidOperationException) { } // the program is closing
     }
 
+    // Windows calls this when another microphone became the one in use. Lenovo's popup appears then too, a
+    // moment later. No icon is shown instead, because the microphone was not turned off or on.
+    void MicrophoneChosen()
+    {
+        if (ShowsMicrophone) _lenovoPopup.HideForNow();
+    }
+
     // Shows the volume of the output in use on the screen for a moment, if the user wants the larger steps and bar.
-    void ShowVolumeBar(string id, int percent, bool muted)
+    void ShowVolumeBar(string id, int percent, bool muted, bool both = false)
     {
         if (!_settings.UseVolumeSteps) return;
         if (id != _outputInUse) UpdateIcon(); // finds out what kind of device this is
         _volumeBar ??= new VolumeBar();
-        _volumeBar.ShowVolume(_outputKind, percent, muted);
+        _volumeBar.ShowVolume(_outputKind, percent, muted, both);
     }
 
     // Handles Alt+1 to Alt+9: the same devices, in the same order, as the numbers in the menu.
@@ -313,7 +341,7 @@ public class TrayApp : ApplicationContext
 
     // Everything about the devices that the menu shows, as one text.
     string Summary(List<AudioDevice> devices, string? output, string? input) =>
-        string.Join("\n", devices.Select(d => $"{d.Id} {d.Name} {Status(d)} {_settings.IsShown(d)}")) + output + input + _problem;
+        string.Join("\n", devices.Select(d => $"{d.Id} {d.Name} {Status(d)} {_settings.IsShown(d)}")) + output + input + _second?.Id + _problem;
 
     // Rebuilds the lines of the menu.
     void FillMenu(List<AudioDevice> devices, string? output, string? input)
@@ -356,19 +384,34 @@ public class TrayApp : ApplicationContext
         Dictionary<string, int> numbers, MenuColors colors)
     {
         _menu.Items.Add(new ToolStripMenuItem(title) { Enabled = false });
-        if (current != null && DeviceVolume.Open(current) is { } volume)
+        if (current != null && (flow == Flow.Output ? OpenVolume(current) : DeviceVolume.Open(current)) is { } volume)
             _menu.Items.Add(new VolumeSliderItem(new VolumeSlider(volume, flow, colors)));
-        // The device in use is always listed, even if the user hid it.
-        foreach (var device in devices.Where(d => d.Flow == flow && (_settings.IsShown(d) || d.Id == current)))
+        // The devices in use are always listed, even if the user hid them.
+        foreach (var device in devices.Where(d => d.Flow == flow && (_settings.IsShown(d) || d.Id == current || d.Id == _second?.Id)))
         {
+            var isSecond = device.Id == _second?.Id && device.Id != current;
             var hasNumber = numbers.TryGetValue(device.Id, out var number);
             var item = new ToolStripMenuItem((hasNumber ? $"{number}   " : "     ") + Escape(device.Name))
             {
-                Checked = device.Id == current,
-                ShortcutKeyDisplayString = Status(device)
+                Checked = device.Id == current || (isSecond && device.IsActive),
+                ShortcutKeyDisplayString = Status(device),
+                Tag = flow
             };
-            item.Click += (_, _) => Guarded(() => Choose(device));
+            item.Click += (_, _) => Guarded(() =>
+            {
+                if (flow == Flow.Output && Control.ModifierKeys == Keys.Control)
+                {
+                    SwitchSecond(device);
+                    _menu.BeginInvoke(RefreshMenu); // after this click, because it replaces the line that was clicked
+                }
+                else Choose(device);
+            });
+            if (flow == Flow.Output && device.Id != current)
+                item.ToolTipText = isSecond ? "Ctrl+click: stop playing here" : "Ctrl+click: play here at the same time";
             _menu.Items.Add(item);
+            // While two devices play, each has its own volume too, right below its name.
+            if (_copy != null && (isSecond || (flow == Flow.Output && device.Id == current)) && DeviceVolume.Open(device.Id) is { } own)
+                _menu.Items.Add(new VolumeSliderItem(new VolumeSlider(own, flow, colors, device.Name)));
             if (hasNumber) _menu.Numbers[Keys.D0 + number] = item;
         }
     }
@@ -376,6 +419,7 @@ public class TrayApp : ApplicationContext
     // The short note on the right of a device's line.
     string Status(AudioDevice device)
     {
+        if (device.Id == _second?.Id && device.Id != AudioDevices.GetDefault(Flow.Output)) return device.IsActive ? "also playing" : "waiting for it";
         if (device.IsActive) return device.IsBluetooth ? "connected" : "";
         if (_waiting.TryGetValue(device.Flow, out var w) && w.Device.Key == device.Key)
             return w.GaveUpTrying ? "waiting for it" : "connecting…";
@@ -459,6 +503,7 @@ public class TrayApp : ApplicationContext
         _problem = null;
         _waiting.Remove(device.Flow);
         if (_waiting.TryGetValue(Other(device.Flow), out var other)) other.OtherDefaults.Clear();
+        if (device.Flow == Flow.Output) SetSecond(null); // a normal click means: only this one
 
         if (AudioDevices.GetState(device.Id) == DeviceState.Active) SwitchTo(device);
         else
@@ -471,6 +516,69 @@ public class TrayApp : ApplicationContext
             _timer.Start();
             RememberOtherDefaults(waiting); // connecting takes longer than this, so it is asked first
         }
+        UpdateIcon();
+    }
+
+    // Called when the user Ctrl+clicks a speaker or headphones: plays the same sound there too, or stops that.
+    void SwitchSecond(AudioDevice device)
+    {
+        if (device.Id == AudioDevices.GetDefault(Flow.Output)) return; // it already plays there
+        _problem = null;
+        if (device.Id == _second?.Id) { SetSecond(null); return; }
+        SetSecond(device);
+        if (AudioDevices.GetState(device.Id) != DeviceState.Active && device.IsBluetooth) ConnectSecond(device);
+    }
+
+    void SetSecond(AudioDevice? device)
+    {
+        (_second, _secondIsNew, _copyFailures) = (device, true, 0);
+        _drop.Second = device?.Id;
+        _tooltipRead = default;
+        UpdateCopy();
+    }
+
+    // Asks a second device to connect, once. It is used whenever it becomes available.
+    async void ConnectSecond(AudioDevice device)
+    {
+        try
+        {
+            if (await Task.Run(() => AudioDevices.Connect(device)) == ConnectResult.BluetoothOff)
+                Report($"Bluetooth is off. Turn it on to connect {device.Name}.");
+        }
+        catch (Exception e) { Log.Write(e.ToString()); } // it can still be connected by hand
+    }
+
+    // Starts or stops copying the sound to the second device, depending on what is available now.
+    void UpdateCopy()
+    {
+        var from = AudioDevices.GetDefault(Flow.Output);
+        // If Windows itself plays to the second device, for example because the first one disconnected, there is nothing to copy.
+        var wanted = _second != null && from != null && from != _second.Id && AudioDevices.GetState(_second.Id) == DeviceState.Active;
+        if (_copy != null && (!wanted || _copy.HasEnded || _copy.From != from || _copy.To != _second!.Id))
+        {
+            var soon = Environment.TickCount64 - _copyTriedAt < 3000;
+            _copyFailures = _copy.HasEnded && soon ? _copyFailures + 1 : 0;
+            _copy.Dispose();
+            Log.Write($"Copying the sound to a second device ended; it ran out of sound {_copy.Gaps} times");
+            _copy = null;
+            UpdateIcon();
+        }
+        if (!wanted || _copy != null) return;
+
+        // Windows may need a moment, for example while a device is disconnecting, so it is tried a few times.
+        if (_copyFailures >= 5)
+        {
+            Report($"The sound could not be played on {_second!.Name} too. Another program may be using it alone. Ctrl+click it to try again.");
+            SetSecond(null);
+            return;
+        }
+        if (_copyFailures > 0 && Environment.TickCount64 - _copyTriedAt < 1900) { _copyRetry.Start(); return; }
+        _copyTriedAt = Environment.TickCount64;
+        if (_secondIsNew) SetStartVolume(_second!);
+        if (_secondIsNew) _balance = new();
+        _secondIsNew = false;
+        _copy = new SoundCopy(from!, _second!.Id, () => _pcVolume.StrengthOn(from!), ReportChange);
+        Log.Write($"The sound is also played on '{_second.Name}'");
         UpdateIcon();
     }
 
@@ -644,7 +752,7 @@ public class TrayApp : ApplicationContext
         var kind = awaited?.Device.Flow == Flow.Output ? _settings.KindOf(awaited.Device) : _outputKind;
 
         var look = new IconLook(kind, status, SystemInformation.SmallIconSize.Width) { MicrophoneOff = _microphoneOff };
-        if (status == IconStatus.InUse) look = look with { SoundOff = _soundOff, VolumeStep = _volumeStep };
+        if (status == IconStatus.InUse) look = look with { SoundOff = _soundOff, VolumeStep = _volumeStep, TwoDevices = _copy != null };
         if (look == _iconShown) return;
         _iconShown = look;
         var old = _tray.Icon;
@@ -658,13 +766,16 @@ public class TrayApp : ApplicationContext
         if (DateTime.UtcNow - _tooltipRead < TimeSpan.FromSeconds(2)) return;
         _tooltipRead = DateTime.UtcNow;
         var devices = AudioDevices.List();
+        // Windows limits the length of this text, so names are shortened, more so if there are three.
+        var longest = _copy == null ? 45 : 28;
+        string Short(string name) => name.Length > longest ? name[..(longest - 1)] + "…" : name;
         string NameOf(Flow flow)
         {
             var id = AudioDevices.GetDefault(flow);
-            var name = devices.FirstOrDefault(d => d.Id == id)?.Name ?? "none";
-            return name.Length > 45 ? name[..44] + "…" : name; // Windows limits the length of this text
+            return Short(devices.FirstOrDefault(d => d.Id == id)?.Name ?? "none");
         }
-        _tray.Text = $"Sound{(_soundOff ? " (off)" : "")}: {NameOf(Flow.Output)}\nMicrophone{(_microphoneOff ? " (off)" : "")}: {NameOf(Flow.Input)}";
+        var second = _copy == null ? "" : $" + {Short(_second!.Name)}";
+        _tray.Text = $"Sound{(_soundOff ? " (off)" : "")}: {NameOf(Flow.Output)}{second}\nMicrophone{(_microphoneOff ? " (off)" : "")}: {NameOf(Flow.Input)}";
     }
 
     // Cleans up when the user chooses Exit.
@@ -674,6 +785,8 @@ public class TrayApp : ApplicationContext
         _timer.Stop();
         _menuRefresh.Stop();
         _watcher?.Dispose();
+        _copyRetry.Stop();
+        _copy?.Dispose();
         _pcVolume.Dispose();
         _soundVolume.Dispose();
         _micVolume.Dispose();

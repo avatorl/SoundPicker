@@ -17,6 +17,9 @@ public class Settings
     // Device key -> the type the user picked, for devices that Windows describes wrongly.
     public Dictionary<string, DeviceKind> Kinds { get; set; } = [];
 
+    // Devices that the user renamed; DeviceNames.cs explains the keys.
+    public Dictionary<string, RenamedDevice> Renamed { get; set; } = [];
+
     // Keys of Bluetooth devices that ignore the volume, so that the PC lowers their sound itself.
     // The second list has devices for which that was switched off again; PcVolume.cs explains why.
     // Other threads read these lists, so they are replaced as a whole and never changed.
@@ -53,10 +56,10 @@ public class Settings
 
     public DeviceKind KindOf(AudioDevice device) => Kinds.TryGetValue(device.Key, out var kind) ? kind : device.Kind;
 
-    // The user's own choice counts. Until there is one, the menu leaves out screens and the
-    // "Internal AUX Jack" entries that some drivers add, because they are rarely wanted.
+    // The user's own choice counts. Until there is one, the menu leaves out screens and other devices
+    // that are rarely wanted.
     public bool IsShown(AudioDevice device) => Shown.TryGetValue(device.Key, out var shown) ? shown
-        : !device.HiddenByDefault && KindOf(device) != DeviceKind.Screen && !device.Name.StartsWith("Internal AUX Jack");
+        : !device.HiddenByDefault && KindOf(device) != DeviceKind.Screen;
 
     // Reads the saved choices; a missing or damaged file simply means "no choices yet".
     public static Settings Load()

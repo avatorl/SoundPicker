@@ -16,7 +16,7 @@
     <DebugType>none</DebugType>
     <AssemblyTitle>Sound Picker</AssemblyTitle>
     <Product>Sound Picker</Product>
-    <Version>1.7.0</Version>
+    <Version>1.11.0</Version>
     <!-- The version line in the menu opens this page. -->
     <RepositoryUrl>https://github.com/avatorl/SoundPicker</RepositoryUrl>
     <Authors>avatorl</Authors>

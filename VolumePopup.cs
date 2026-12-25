@@ -27,7 +27,7 @@ public class VolumePopup : IDisposable
     }
 
     // Makes the popup transparent for now. Called on one of Windows' own threads as soon as a headphone
-    // button or a switched microphone is reported, because the popup appears only a few milliseconds
+    // button or a change of the microphone is reported, because the popup appears only a few milliseconds
     // later. The work is done on another thread, so that a busy program can never hold up the sound system.
     public void HideForNow() => ThreadPool.QueueUserWorkItem(_ =>
     {

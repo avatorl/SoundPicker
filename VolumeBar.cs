@@ -47,12 +47,13 @@ public class VolumeBar : Form
     int Px(int value) => LogicalToDeviceUnits(value);
 
     // Shows the bar, or updates it if it is already visible, and starts the waiting time again.
-    // At volume 0 it shows "off" and a crossed-out icon, because nothing can be heard.
-    public void ShowVolume(DeviceKind kind, int percent, bool muted)
+    // At volume 0 it shows "off" and a crossed-out icon, because nothing can be heard. "both" means that it
+    // is the volume of two devices.
+    public void ShowVolume(DeviceKind kind, int percent, bool muted, bool both = false)
     {
         (_percent, _muted) = (percent, muted);
         // The same icon as near the clock, only larger.
-        Appear(new IconLook(kind, IconStatus.InUse, Px(32), muted || percent == 0, false, (int)Math.Round(percent / 10f)), false);
+        Appear(new IconLook(kind, IconStatus.InUse, Px(32), muted || percent == 0, false, (int)Math.Round(percent / 10f), both), false);
     }
 
     // Shows whether the microphone is off or on now. When off, the icon is crossed out and has the

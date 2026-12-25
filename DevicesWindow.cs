@@ -21,7 +21,7 @@ public class DevicesWindow : Form
     {
         Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(10),
         Text = "Tick the devices you want to see when you click the tray icon. Changes are saved at once.\n"
-            + "Wrong type (icon)? Right-click a speaker or headphones to change it.\n"
+            + "Right-click a device to rename it, or to correct its type (icon).\n"
             + "Bluetooth speaker always at full volume? Click the computer symbol in its line to let the PC control it."
     };
     // The columns after the name show symbols from the Windows icon font.
@@ -55,12 +55,13 @@ public class DevicesWindow : Form
         Controls.Add(LinkRow());
         _list.MouseUp += (_, e) =>
         {
-            if (e.Button == MouseButtons.Right) OfferKinds(e.Location);
+            if (e.Button == MouseButtons.Right) OfferChanges(e.Location);
             // A click on the computer symbol switches it.
             else if (e.Button == MouseButtons.Left && _list.HitTest(e.Location) is { Item: { Tag: AudioDevice device } item, SubItem: { } cell }
                 && item.SubItems.IndexOf(cell) == PcColumn && CanControlOnPc(device)) SwitchPcVolume(item, device);
         };
         _list.ItemChecked += (_, e) => SaveChoice(e.Item);
+        _list.AfterLabelEdit += (_, e) => FinishRename(e);
     }
 
     // The line at the bottom, with a number box for each start volume.
@@ -221,12 +222,14 @@ public class DevicesWindow : Form
 
     static string KindText(DeviceKind kind) => kind == DeviceKind.Screen ? "TV or screen" : kind.ToString();
 
-    // Lets the user correct the type of the speaker or headphones under the mouse, and choose who controls its volume.
-    void OfferKinds(Point position)
+    // Lets the user change the device under the mouse: its name, the type of a speaker or headphones, and
+    // who controls the volume of a Bluetooth one.
+    void OfferChanges(Point position)
     {
-        if (_list.GetItemAt(position.X, position.Y) is not { Tag: AudioDevice { Flow: Flow.Output } device } item) return;
+        if (_list.GetItemAt(position.X, position.Y) is not { Tag: AudioDevice device } item) return;
+
         var menu = new ContextMenuStrip();
-        foreach (var kind in new[] { DeviceKind.Speaker, DeviceKind.Headphones, DeviceKind.Screen })
+        foreach (var kind in device.Flow == Flow.Output ? new[] { DeviceKind.Speaker, DeviceKind.Headphones, DeviceKind.Screen } : [])
             menu.Items.Add(new ToolStripMenuItem(KindText(kind), null, (_, _) => SetKind(item, device, kind))
                 { Checked = _settings.KindOf(device) == kind });
         if (CanControlOnPc(device))
@@ -235,6 +238,10 @@ public class DevicesWindow : Form
             menu.Items.Add(new ToolStripMenuItem("Control the volume on the PC", null, (_, _) => SwitchPcVolume(item, device))
                 { Checked = _settings.PcVolume.Contains(device.Key) });
         }
+        if (menu.Items.Count > 0) menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add("Rename", null, (_, _) => BeginInvoke(() => StartRename(item, device)));
+        if (_settings.Renamed.ContainsKey(DeviceNames.KeyOf(device)))
+            menu.Items.Add("Use the original name", null, (_, _) => BeginInvoke(() => Rename(device, null)));
         // Removed only after the click has been handled.
         menu.Closed += (_, _) => BeginInvoke(menu.Dispose);
         menu.Show(_list, position);
@@ -246,6 +253,46 @@ public class DevicesWindow : Form
         ShowState(item, device);
         Save();
         _kindChanged();
+    }
+
+    // Lets the user type a new name in the list itself. Typing is allowed only for this moment, because
+    // otherwise a slow double-click would start it on any line. The model in brackets can't be changed, so it is left out.
+    void StartRename(ListViewItem item, AudioDevice device)
+    {
+        item.Text = DeviceNames.Changeable(_settings, device);
+        _list.LabelEdit = true;
+        item.BeginEdit();
+    }
+
+    // Called when the user has pressed Enter or Esc, or clicked elsewhere. The list is filled again
+    // afterwards, because one gadget can have several lines.
+    void FinishRename(LabelEditEventArgs e)
+    {
+        e.CancelEdit = true;
+        var item = _list.Items[e.Item];
+        var name = e.Label?.Trim(); // nothing if the text wasn't changed
+        BeginInvoke(() =>
+        {
+            _list.LabelEdit = false;
+            if (item.Tag is not AudioDevice device) return;
+            item.Text = device.Name; // the full name again, in case nothing changes
+            if (!string.IsNullOrEmpty(name)) Rename(device, name.Length > 60 ? name[..60].Trim() : name);
+        });
+    }
+
+    // Gives a device a new name, or its original one if "name" is null.
+    void Rename(AudioDevice device, string? name)
+    {
+        Try(() =>
+        {
+            if (!DeviceNames.Rename(_settings, device, name))
+                MessageBox.Show(this, "Sound Picker uses the new name, but Windows did not accept it for every part of this device. "
+                    + $"Other programs may show the old name. You can try again.\n\nTechnical details are in {Log.FilePath}",
+                    "Sound Picker", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }, "This device could not be renamed. Please try again.");
+        Save();
+        _kindChanged();
+        ShowDevices();
     }
 
     // Turns lowering the sound on the PC on or off for one device.

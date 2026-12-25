@@ -10,8 +10,9 @@ namespace SoundPicker;
 public enum IconStatus { InUse, Connecting, NoAnswer, NoDevice }
 
 // Everything the tray icon shows. VolumeStep is 0 (silent) to 10 (full); Size is in pixels.
+// TwoDevices replaces the shape of the device by a 2.
 public readonly record struct IconLook(DeviceKind Kind, IconStatus Status, int Size,
-    bool SoundOff = false, bool MicrophoneOff = false, int VolumeStep = 10);
+    bool SoundOff = false, bool MicrophoneOff = false, int VolumeStep = 10, bool TwoDevices = false);
 
 public static class Theme
 {
@@ -69,7 +70,8 @@ public static class Theme
             // Without any device there is no shape, just the grey circle.
             if (look.Status != IconStatus.NoDevice)
             {
-                if (look.Kind == DeviceKind.Headphones) DrawHeadphones(g);
+                if (look.TwoDevices) DrawTwo(g);
+                else if (look.Kind == DeviceKind.Headphones) DrawHeadphones(g);
                 else if (look.Kind == DeviceKind.Screen) DrawScreen(g);
                 else if (look.Kind == DeviceKind.Microphone) DrawMicrophone(g);
                 else DrawSpeaker(g);
@@ -99,6 +101,23 @@ public static class Theme
         var share = 0.1f + 0.9f * strength;
         int Mix(int part, int grey) => (int)(grey + (part - grey) * share);
         return Color.FromArgb(Mix(color.R, 190), Mix(color.G, 194), Mix(color.B, 200));
+    }
+
+    // A large 2, for the same sound on two devices.
+    static void DrawTwo(Graphics g)
+    {
+        using var font = new FontFamily("Segoe UI");
+        using var digit = new GraphicsPath();
+        digit.AddString("2", font, (int)FontStyle.Bold, 100, PointF.Empty, StringFormat.GenericTypographic);
+        // Scaled by its real outline, so that it is exactly in the middle.
+        var outline = digit.GetBounds();
+        const float height = 13.4f;
+        using var fit = new Matrix();
+        fit.Translate(8, 8);
+        fit.Scale(height / outline.Height, height / outline.Height);
+        fit.Translate(-outline.X - outline.Width / 2, -outline.Y - outline.Height / 2);
+        digit.Transform(fit);
+        g.FillPath(Brushes.Black, digit);
     }
 
     // A thick band over the head and two solid ear cups.
