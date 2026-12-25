@@ -1,28 +1,37 @@
 // The settings window: lists every sound device, wired and Bluetooth, with a tick box
 // for each one that should appear when the tray icon is clicked. Below the list are the
-// volumes that headphones and speakers get when they are chosen.
+// volumes that headphones and speakers get when they are chosen, the options of the program as
+// tick boxes, and the version, which opens the GitHub page.
 
 namespace SoundPicker;
+
+// One tick box: its text (which can change, for example when a key is taken), whether it is on, and how to switch it.
+public record WindowOption(Func<string> Text, Func<bool> IsOn, Action Switch);
 
 public class DevicesWindow : Form
 {
     readonly Settings _settings;
-    readonly Action _kindChanged;
+    readonly Action _kindChanged, _pcVolumeChanged;
     readonly ListView _list = new()
     {
         Dock = DockStyle.Fill, View = View.Details, CheckBoxes = true, FullRowSelect = true,
-        ShowGroups = true, HeaderStyle = ColumnHeaderStyle.Nonclickable, BorderStyle = BorderStyle.None
+        ShowGroups = true, ShowItemToolTips = true, HeaderStyle = ColumnHeaderStyle.Nonclickable, BorderStyle = BorderStyle.None
     };
     readonly Label _note = new()
     {
         Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(10),
         Text = "Tick the devices you want to see when you click the tray icon. Changes are saved at once.\n"
-            + "Wrong type (icon)? Right-click a speaker or headphones to change it."
+            + "Wrong type (icon)? Right-click a speaker or headphones to change it.\n"
+            + "Bluetooth speaker always at full volume? Click the computer symbol in its line to let the PC control it."
     };
+    // The columns after the name show symbols from the Windows icon font.
+    const int TypeColumn = 1, ConnectedColumn = 2, PcColumn = 3;
+    readonly Font _symbols = new("Segoe MDL2 Assets", 12f);
     bool _loading = true;
 
-    public DevicesWindow(Settings settings, Action kindChanged)
+    public DevicesWindow(Settings settings, Action kindChanged, Action pcVolumeChanged, List<WindowOption> options)
     {
+        _pcVolumeChanged = pcVolumeChanged;
         _kindChanged = kindChanged;
         _settings = settings;
         Text = "Sound Picker - settings";
@@ -30,16 +39,27 @@ public class DevicesWindow : Form
         AutoScaleMode = AutoScaleMode.Dpi;
         StartPosition = FormStartPosition.CenterScreen;
         Icon = Theme.CreateIcon(new(DeviceKind.Headphones, IconStatus.InUse, 32));
-        ClientSize = new Size(LogicalToDeviceUnits(760), LogicalToDeviceUnits(700));
+        // On a small screen the window is made lower, so that the options at the bottom stay visible.
+        var room = Screen.FromPoint(Cursor.Position).WorkingArea.Height - LogicalToDeviceUnits(60);
+        ClientSize = new Size(LogicalToDeviceUnits(760), Math.Min(LogicalToDeviceUnits(840), room));
         var (icon, font) = (Icon, Font);
-        Disposed += (_, _) => { icon.Dispose(); font.Dispose(); };
-        _list.Columns.Add("Device", LogicalToDeviceUnits(450));
-        _list.Columns.Add("Type", LogicalToDeviceUnits(110));
-        _list.Columns.Add("Status now", LogicalToDeviceUnits(160));
+        Disposed += (_, _) => { icon.Dispose(); font.Dispose(); _symbols.Dispose(); };
+        _list.Columns.Add("Device", LogicalToDeviceUnits(420));
+        _list.Columns.Add("Type", LogicalToDeviceUnits(80), HorizontalAlignment.Center);
+        _list.Columns.Add("Connected", LogicalToDeviceUnits(100), HorizontalAlignment.Center);
+        _list.Columns.Add("Volume on PC", LogicalToDeviceUnits(120), HorizontalAlignment.Center);
         Controls.Add(_list);
         Controls.Add(_note);
         Controls.Add(VolumeRow());
-        _list.MouseUp += (_, e) => { if (e.Button == MouseButtons.Right) OfferKinds(e.Location); };
+        Controls.Add(OptionRows(options));
+        Controls.Add(LinkRow());
+        _list.MouseUp += (_, e) =>
+        {
+            if (e.Button == MouseButtons.Right) OfferKinds(e.Location);
+            // A click on the computer symbol switches it.
+            else if (e.Button == MouseButtons.Left && _list.HitTest(e.Location) is { Item: { Tag: AudioDevice device } item, SubItem: { } cell }
+                && item.SubItems.IndexOf(cell) == PcColumn && CanControlOnPc(device)) SwitchPcVolume(item, device);
+        };
         _list.ItemChecked += (_, e) => SaveChoice(e.Item);
     }
 
@@ -76,6 +96,53 @@ public class DevicesWindow : Form
         return row;
     }
 
+    // The tick boxes for the options, one below the other.
+    FlowLayoutPanel OptionRows(List<WindowOption> options)
+    {
+        var rows = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(7, 0, 7, 0) };
+        foreach (var option in options)
+        {
+            // The tick follows what the option really is, so it stays as it was if switching fails.
+            var box = new CheckBox { AutoSize = true, AutoCheck = false, UseMnemonic = false, MaximumSize = new Size(LogicalToDeviceUnits(735), 0) };
+            void ShowOption() => (box.Text, box.Checked) = (option.Text(), option.IsOn());
+            ShowOption();
+            box.Click += (_, _) =>
+            {
+                Try(option.Switch, "This option could not be changed. Please try again.");
+                ShowOption();
+                Save();
+            };
+            rows.Controls.Add(box);
+        }
+        return rows;
+    }
+
+    // The last line: the version, which opens the GitHub page if there is one.
+    FlowLayoutPanel LinkRow()
+    {
+        var row = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, Padding = new Padding(7) };
+        var text = $"Version {AppInfo.Version}";
+        if (AppInfo.RepositoryUrl != null)
+        {
+            var link = new LinkLabel { Text = text, AutoSize = true, Margin = new Padding(3) };
+            link.LinkClicked += (_, _) => Try(AppInfo.OpenRepository, "Windows could not open this page. Please try again.");
+            row.Controls.Add(link);
+        }
+        else row.Controls.Add(new Label { Text = text, AutoSize = true, Margin = new Padding(3) });
+        return row;
+    }
+
+    // Runs an action, and explains in plain words if it fails.
+    void Try(Action action, string problem)
+    {
+        try { action(); }
+        catch (Exception e)
+        {
+            Log.Write(e.ToString());
+            MessageBox.Show(this, $"{problem}\n\nTechnical details are in {Log.FilePath}", "Sound Picker", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+    }
+
     // Shows the window with the current devices, in four groups.
     public void ShowDevices()
     {
@@ -97,7 +164,7 @@ public class DevicesWindow : Form
                 // Devices that can be used now come first.
                 foreach (var d in devices.Where(d => d.Flow == flow && d.IsBluetooth == bluetooth).OrderBy(d => !d.IsActive))
                 {
-                    var item = new ListViewItem([d.Name, "", ""], group) { Tag = d };
+                    var item = new ListViewItem([d.Name, "", "", ""], group) { Tag = d, UseItemStyleForSubItems = false };
                     _list.Items.Add(item);
                     ShowState(item, d);
                 }
@@ -106,12 +173,11 @@ public class DevicesWindow : Form
         _loading = false;
     }
 
-    // Fills in a line's type, status, colour and tick.
+    // Fills in a line's symbols, colour and tick.
     void ShowState(ListViewItem item, AudioDevice device)
     {
         var kind = _settings.KindOf(device);
-        item.SubItems[1].Text = KindText(kind);
-        item.SubItems[2].Text = device.StatusText;
+        item.ToolTipText = $"{KindText(kind)}, {device.StatusText}"; // the symbols in words
         item.ForeColor = kind switch
         {
             DeviceKind.Headphones => Color.FromArgb(0, 60, 150), // blue
@@ -119,8 +185,31 @@ public class DevicesWindow : Form
             DeviceKind.Microphone => Color.FromArgb(105, 55, 10), // brown
             _ => Color.FromArgb(70, 70, 70) // dark grey
         };
+        void ShowSymbol(int column, string symbol, Color color)
+        {
+            var cell = item.SubItems[column];
+            (cell.Text, cell.Font, cell.ForeColor) = (symbol, _symbols, color);
+        }
+
+        var pale = Color.FromArgb(200, 200, 200);
+        ShowSymbol(TypeColumn, kind switch
+        {
+            DeviceKind.Headphones => "\uE7F6",
+            DeviceKind.Screen => "\uE7F4",
+            DeviceKind.Microphone => "\uE720",
+            _ => "\uE7F5" // loudspeaker
+        }, item.ForeColor);
+        // A green tick if the device can be used now, otherwise a pale cross.
+        if (device.IsActive) ShowSymbol(ConnectedColumn, "\uE73E", Color.FromArgb(0, 150, 60));
+        else ShowSymbol(ConnectedColumn, "\uE711", pale);
+        // The computer symbol: blue if the PC controls the volume, pale if it doesn't.
+        if (CanControlOnPc(device))
+            ShowSymbol(PcColumn, "\uE977", _settings.PcVolume.Contains(device.Key) ? Color.FromArgb(0, 120, 230) : pale);
         item.Checked = _settings.IsShown(device);
     }
+
+    // Only Bluetooth speakers and headphones can ignore the volume; on others the sound would be lowered twice.
+    static bool CanControlOnPc(AudioDevice device) => device is { IsBluetooth: true, Flow: Flow.Output };
 
     // Remembers a tick the user added or removed.
     void SaveChoice(ListViewItem item)
@@ -132,7 +221,7 @@ public class DevicesWindow : Form
 
     static string KindText(DeviceKind kind) => kind == DeviceKind.Screen ? "TV or screen" : kind.ToString();
 
-    // Lets the user correct the type of the speaker or headphones under the mouse.
+    // Lets the user correct the type of the speaker or headphones under the mouse, and choose who controls its volume.
     void OfferKinds(Point position)
     {
         if (_list.GetItemAt(position.X, position.Y) is not { Tag: AudioDevice { Flow: Flow.Output } device } item) return;
@@ -140,6 +229,12 @@ public class DevicesWindow : Form
         foreach (var kind in new[] { DeviceKind.Speaker, DeviceKind.Headphones, DeviceKind.Screen })
             menu.Items.Add(new ToolStripMenuItem(KindText(kind), null, (_, _) => SetKind(item, device, kind))
                 { Checked = _settings.KindOf(device) == kind });
+        if (CanControlOnPc(device))
+        {
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(new ToolStripMenuItem("Control the volume on the PC", null, (_, _) => SwitchPcVolume(item, device))
+                { Checked = _settings.PcVolume.Contains(device.Key) });
+        }
         // Removed only after the click has been handled.
         menu.Closed += (_, _) => BeginInvoke(menu.Dispose);
         menu.Show(_list, position);
@@ -151,6 +246,19 @@ public class DevicesWindow : Form
         ShowState(item, device);
         Save();
         _kindChanged();
+    }
+
+    // Turns lowering the sound on the PC on or off for one device.
+    void SwitchPcVolume(ListViewItem item, AudioDevice device)
+    {
+        static List<string> Without(List<string> keys, string key) => [.. keys.Where(k => k != key)];
+        var (on, off) = (Without(_settings.PcVolume, device.Key), Without(_settings.PcVolumeEnded, device.Key));
+        if (_settings.PcVolume.Contains(device.Key)) off.Add(device.Key);
+        else on.Add(device.Key);
+        (_settings.PcVolume, _settings.PcVolumeEnded) = (on, off);
+        ShowState(item, device);
+        Save();
+        _pcVolumeChanged();
     }
 
     void Save()

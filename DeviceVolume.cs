@@ -18,18 +18,12 @@ public class DeviceVolume : IDisposable, IAudioEndpointVolumeCallback
     DeviceVolume(IAudioEndpointVolume volume) => _volume = volume;
 
     // Asks Windows for the volume control of a device; returns nothing if it has none.
-    public static DeviceVolume? Open(string id)
-    {
-        var enumerator = (IMMDeviceEnumerator)new MMDeviceEnumerator();
-        IMMDevice? device = null;
-        try
-        {
-            if (enumerator.GetDevice(id, out device) != 0 || device == null) return null;
-            var volumeId = typeof(IAudioEndpointVolume).GUID;
-            return device.Activate(ref volumeId, Native.AnyContext, IntPtr.Zero, out var volume) == 0 ? new((IAudioEndpointVolume)volume!) : null;
-        }
-        finally { AudioDevices.Free(device); AudioDevices.Free(enumerator); }
-    }
+    public static DeviceVolume? Open(string id) =>
+        AudioDevices.Activate<IAudioEndpointVolume>(id) is { } volume ? new(volume) : null;
+
+    // Receives every change of the volume, from 0 to 1, and 0 while muted. Works only together with
+    // "Watch", and is called on one of Windows' own threads as well. PcVolume.cs uses it.
+    public Action<float>? Moved { get; set; }
 
     // Volume from 0 to 100, on the same scale that Windows shows.
     public int Percent
@@ -64,6 +58,7 @@ public class DeviceVolume : IDisposable, IAudioEndpointVolumeCallback
     {
         // The details start with a 16-byte ID, then whether it is muted, then the volume from 0 to 1.
         var level = BitConverter.Int32BitsToSingle(Marshal.ReadInt32(details, 20));
+        Moved?.Invoke(Marshal.ReadInt32(details, 16) != 0 ? 0 : level);
         if (_correct != null)
         {
             var fromBluetooth = Marshal.PtrToStructure<Guid>(details) == HeadphoneSteps.Bluetooth;

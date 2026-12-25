@@ -140,6 +140,39 @@ public interface IAudioEndpointVolume
     void GetMute([MarshalAs(UnmanagedType.Bool)] out bool muted);
 }
 
+// Lists the programs that use a device ("sessions"), and reports new ones.
+[ComImport, Guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IAudioSessionManager2
+{
+    void Unused1(); void Unused2();
+    void GetSessionEnumerator(out IAudioSessionEnumerator sessions);
+    void RegisterSessionNotification(IAudioSessionNotification client);
+    void UnregisterSessionNotification(IAudioSessionNotification client);
+}
+
+[ComImport, Guid("E2F5BB11-0570-40CA-ACDD-3AA01277DEE8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IAudioSessionEnumerator
+{
+    void GetCount(out int count);
+    [PreserveSig] int GetSession(int index, [MarshalAs(UnmanagedType.IUnknown)] out object? session);
+}
+
+// Windows calls this when a program starts to use a device.
+[ComImport, Guid("641DD20B-4D41-49CC-ABA3-174B9477BB08"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IAudioSessionNotification
+{
+    void OnSessionCreated([MarshalAs(UnmanagedType.IUnknown)] object session);
+}
+
+// Changes the strength of the left, right and other channels of one program.
+[ComImport, Guid("1C158861-B533-4B30-B1CF-E853E51C59B8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IChannelAudioVolume
+{
+    void GetChannelCount(out uint count);
+    void SetChannelVolume(uint index, float level, ref Guid source);
+    void GetChannelVolume(uint index, out float level);
+}
+
 // Sends requests straight to a sound driver.
 [ComImport, Guid("28F54685-06FD-11D2-B27A-00A0C9223196"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
 public interface IKsControl

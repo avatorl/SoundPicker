@@ -20,7 +20,7 @@ Windows may show "Windows protected your PC", because the file is not signed wit
 
 It is made for Windows 11 on an ordinary (x64) PC.
 
-**To update**, click the icon, choose **Options**, then **Exit**, and replace the file with the new one. Your settings are kept. **To remove it**, untick **Start with Windows** under **Options**, exit, and delete the file.
+**To update**, click the icon, choose **Exit**, and replace the file with the new one. Your settings are kept. **To remove it**, untick **Start with Windows** in **Settings**, exit, and delete the file.
 
 ## How to use it
 
@@ -30,9 +30,9 @@ It is made for Windows 11 on an ordinary (x64) PC.
 
 The list updates by itself while it is open, so you can see devices connect and disconnect.
 
-You can also use the keyboard while the menu is open: press the number shown in front of a device. The numbers run through the whole list: with 4 speakers and 3 microphones, the microphones are **5** to **7**. With more than nine devices, speakers and headphones get **1** to **5** and microphones **6** to **9**; any others have no number, so click them instead.
+You can also use the keyboard while the menu is open: press the number shown in front of a device. Speakers and headphones always have **1** to **5**, and microphones **6** to **9**. Any others have no number, so click them instead.
 
-**Alt** and the same number switches the device in any program, without opening the menu. **Alt+~** (the key to the left of the 1) turns the sound off and on. Sound Picker then takes these key combinations away from other programs, such as Excel. You can turn this off under **Options**.
+**Alt** and the same number switches the device in any program, without opening the menu. **Alt+~** (the key to the left of the 1) turns the sound off and on. Sound Picker then takes these key combinations away from other programs, such as Excel. You can turn this off in **Settings**.
 
 ![The menu while a Bluetooth device is being connected](images/menu-connecting.png)
 
@@ -65,11 +65,11 @@ A line across the icon means that the sound is off. A red ring around it means t
 
 Each section of the menu has a volume slider for the device in use: one for sound, one for the microphone. Drag it, or point at it and turn the mouse wheel. Click the symbol on the left to mute or unmute.
 
-When you choose a speaker or headphones, the sound is turned on and the volume is set to 75% for headphones or 25% for speakers and TVs, even if that device was already in use. You can change both numbers at the bottom of the **Settings** window. Microphone volume is never changed by switching.
+When you choose a speaker or headphones, the sound is turned on and the volume is set to 75% for headphones or 25% for speakers and TVs, even if that device was already in use. You can change both numbers in the **Settings** window. Microphone volume is never changed by switching.
 
 ### Larger volume steps
 
-This is off at first. To turn it on, tick **Volume keys and headphone buttons in larger steps** under **Options**.
+This is off at first. To turn it on, tick **Volume keys and headphone buttons in larger steps** in **Settings**.
 
 The volume keys on your keyboard then move in larger steps than usual: 0, 10, 20, 30 and so on to 100%. The mute key turns the sound off and on. For these keys and **Alt+~**, a bar near the bottom of the main screen shows the device's icon and the volume, and disappears by itself. At 0 the icon is crossed out and the bar says "off".
 
@@ -77,9 +77,19 @@ To get the normal Windows steps of 2 back, untick the option. The normal steps a
 
 The volume buttons on Bluetooth headphones use the same steps, and the bar replaces the Windows volume popup. This works with headphones that share their volume with Windows. Some headphones keep it to themselves; then Windows and Sound Picker don't notice the buttons. The headphone buttons were tested with a couple of headphone models only, so they may behave differently with yours.
 
+### Bluetooth speakers that are always at full volume
+
+Some Bluetooth speakers ignore the volume that Windows sends them: they are silent at 0% and equally loud at any other level. To fix that, open **Settings…** and click the computer symbol in the speaker's line, in the **Volume on PC** column. The symbol turns blue. The slider, the volume keys and the Windows volume then work as usual.
+
+- Set the knob on the speaker to the loudest level you want. The PC can only go below it.
+- Only the devices you mark are affected. Others, such as your headphones, work as before.
+- It works only while Sound Picker is running. After you exit, programs stay at the level they had last, because Windows remembers it.
+- To stop using Sound Picker, first click the symbol again, and let the programs you use play something. That gives them their full volume back.
+- If you mark a device that doesn't have this problem, it becomes too quiet. Click the symbol again to undo it.
+
 ## Stay silent when headphones disconnect
 
-When Bluetooth headphones disconnect, for example because the battery is empty, Windows moves the sound to another device, such as your speakers. To keep the PC silent instead, tick **Stay silent when Bluetooth headphones or speakers disconnect** under **Options**. This is off at first.
+When Bluetooth headphones disconnect, for example because the battery is empty, Windows moves the sound to another device, such as your speakers. To keep the PC silent instead, tick **Stay silent when Bluetooth headphones or speakers disconnect** in **Settings**. This is off at first.
 
 Sound Picker then mutes the device that Windows picked, and the icon turns yellow while it waits. When the headphones connect again, the sound goes back to them, and a few seconds later the other device is no longer muted. To use another device in the meantime, choose it in the menu.
 
@@ -89,9 +99,9 @@ Sound Picker then mutes the device that Windows picked, and the icon turns yello
 
 ## Choose which devices you see
 
-Click **Settings…** in the menu. A window lists all your wired, built-in and paired Bluetooth sound devices, including those not available now. Tick the ones you want in the menu.
+Click **Settings…** in the menu. A window lists all your wired, built-in and paired Bluetooth sound devices, including those not available now. Tick the ones you want in the menu. Symbols show the type of each device and whether it is connected: a green tick means that it can be used now. Point at a line to see the same in words.
 
-![The settings window with a tick box for each device, and the start volumes at the bottom](images/settings.png)
+![The settings window with a tick box for each device, and below them the start volumes and options](images/settings.png)
 
 Headphones are blue, speakers are green, microphones are brown, and everything else, such as a TV, is grey. TVs and other screens are not ticked at first. Tick one if you want to use its sound.
 
@@ -99,15 +109,15 @@ Some devices describe themselves wrongly, such as a speaker that claims to be he
 
 ## Options
 
-The **Options** line at the bottom of the menu lets you:
+The lower part of the **Settings** window lets you:
 
 - start Sound Picker with Windows
 - turn the Alt key shortcuts on or off
 - choose between larger steps and the normal Windows steps for the volume keys and headphone buttons
 - keep the PC silent when Bluetooth headphones or speakers disconnect
-- open the Windows sound settings
 - see the version, and click it to open this page
-- exit
+
+At the bottom of the menu, **Windows sound settings** opens that page in Windows, and **Exit** closes Sound Picker.
 
 Starting `SoundPicker.exe` again while it is running opens the menu, so you can also use a shortcut or a hotkey.
 
@@ -143,8 +153,9 @@ dotnet publish -c Release -r win-x64 --self-contained -p:PublishSingleFile=true 
 | `AudioDevices.cs` | Lists devices, switches the default, requests connections |
 | `HotKeys.cs` | Alt+1 to Alt+9 and Alt+~ in all programs |
 | `DeviceWatcher.cs` | Receives Windows' reports about device changes |
-| `DevicesWindow.cs` | Settings window: which devices to show, and their volume when chosen |
+| `DevicesWindow.cs` | Settings window: which devices to show, their volume when chosen, and the options |
 | `DeviceVolume.cs` | Reads, changes and follows a device's volume |
+| `PcVolume.cs` | Lowers the sound on the PC for Bluetooth speakers that ignore the volume |
 | `VolumeSlider.cs` | Volume sliders in the menu |
 | `VolumeKeys.cs` | Larger steps for the volume keys |
 | `HeadphoneSteps.cs` | The same steps for the buttons on Bluetooth headphones |

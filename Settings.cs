@@ -17,6 +17,12 @@ public class Settings
     // Device key -> the type the user picked, for devices that Windows describes wrongly.
     public Dictionary<string, DeviceKind> Kinds { get; set; } = [];
 
+    // Keys of Bluetooth devices that ignore the volume, so that the PC lowers their sound itself.
+    // The second list has devices for which that was switched off again; PcVolume.cs explains why.
+    // Other threads read these lists, so they are replaced as a whole and never changed.
+    public List<string> PcVolume { get; set; } = [];
+    public List<string> PcVolumeEnded { get; set; } = [];
+
     // Whether Alt+1 to Alt+9 (switch devices) and Alt+~ (mute) work in every program.
     public bool UseHotKeys { get; set; } = true;
 

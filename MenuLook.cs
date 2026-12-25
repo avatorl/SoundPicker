@@ -153,7 +153,7 @@ class MenuColors(bool light) : ProfessionalColorTable
     public override Color SeparatorLight => Back;
 }
 
-// Draws the menu's text, tick marks and arrows in the theme's colours.
+// Draws the menu's text and tick marks in the theme's colours.
 class MenuRenderer(MenuColors colors) : ToolStripProfessionalRenderer(colors)
 {
     protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
@@ -175,27 +175,6 @@ class MenuRenderer(MenuColors colors) : ToolStripProfessionalRenderer(colors)
         using var font = new Font("Segoe MDL2 Assets", e.Item.Font.Size);
         TextRenderer.DrawText(e.Graphics, "\uE73E", font, e.ImageRectangle, colors.Text,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoClipping);
-    }
-
-    protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e)
-    {
-        e.ArrowColor = colors.Text;
-        base.OnRenderArrow(e);
-    }
-}
-
-// A menu line with a submenu that always opens on the same screen as the menu. Without this, it can
-// jump to a monitor placed below or beside, because Windows Forms uses the screen with the most room.
-class SubmenuItem(string text) : ToolStripMenuItem(text)
-{
-    protected override Point DropDownLocation => Owner == null ? base.DropDownLocation
-        : Place(Owner.RectangleToScreen(Bounds), Owner.Bounds, DropDown.GetPreferredSize(Size.Empty), Screen.FromControl(Owner).WorkingArea);
-
-    // To the right of the menu, or to the left if there is no room, and moved up as far as needed.
-    internal static Point Place(Rectangle line, Rectangle menu, Size size, Rectangle screen)
-    {
-        var x = menu.Right + size.Width <= screen.Right ? menu.Right : menu.Left - size.Width;
-        return new(Math.Max(screen.Left, x), Math.Max(screen.Top, Math.Min(line.Top, screen.Bottom - size.Height)));
     }
 }
 

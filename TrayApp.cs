@@ -45,6 +45,7 @@ public class TrayApp : ApplicationContext
     VolumeKeys? _volumeKeys; // nothing while switched off
     VolumeBar? _volumeBar;   // created when it is first needed
     readonly VolumePopup _windowsPopup = new(); // hides the volume popup of Windows
+    readonly PcVolume _pcVolume; // lowers the sound for speakers that ignore the volume
     readonly SilentDrop _drop; // keeps the PC silent when Bluetooth headphones disconnect
     // Runs once after the sound has come back, before the devices muted meanwhile are turned on again.
     readonly System.Windows.Forms.Timer _release = new() { Interval = 3000 };
@@ -66,6 +67,8 @@ public class TrayApp : ApplicationContext
     public TrayApp(EventWaitHandle openRequested)
     {
         _drop = new SilentDrop(muted => { _settings.Silenced = [.. muted]; _settings.Save(); });
+        _pcVolume = new PcVolume(() => _settings.PcVolume, () => _settings.PcVolumeEnded);
+        _pcVolume.Refresh();
         _soundVolume = new VolumeWatch(ReportChange, () => _settings.UseVolumeSteps, HeadphoneButtonPressed);
         _micVolume = new VolumeWatch(ReportChange);
         _ = _menu.Handle; // creates the menu window now, so other threads can hand work to it
@@ -103,7 +106,7 @@ public class TrayApp : ApplicationContext
     // Asks Windows to report device changes. Tried again when the menu is opened if it fails.
     void StartWatching()
     {
-        try { _watcher ??= new DeviceWatcher(ReportChange); }
+        try { _watcher ??= new DeviceWatcher(() => { _pcVolume.Refresh(); ReportChange(); }); }
         catch (COMException e) { Log.Write($"Windows can't report device changes yet: {e.Message}"); }
     }
 
@@ -192,9 +195,8 @@ public class TrayApp : ApplicationContext
     // Updates the open menu when a device was connected, disconnected or switched elsewhere.
     void RefreshMenu()
     {
-        // Not while the user is dragging a slider or is in the Options submenu: it would vanish under the mouse.
-        if (!_menu.Visible || _menu.Items.OfType<VolumeSliderItem>().Any(i => i.Control is VolumeSlider { IsDragging: true })
-            || _menu.Items.OfType<ToolStripMenuItem>().Any(i => i.HasDropDownItems && i.DropDown.Visible)) return;
+        // Not while the user is dragging a slider: it would vanish under the mouse.
+        if (!_menu.Visible || _menu.Items.OfType<VolumeSliderItem>().Any(i => i.Control is VolumeSlider { IsDragging: true })) return;
         // If the sound system doesn't answer, the menu stays as it is until the next check.
         try
         {
@@ -275,17 +277,13 @@ public class TrayApp : ApplicationContext
     }
 
     // Decides which device gets which number, for the menu and for the Alt shortcuts.
-    // Up to nine devices are simply counted through, speakers first. With more than nine,
-    // speakers get 1 to 5 and microphones 6 to 9, and the rest have no number.
+    // Speakers and headphones always get 1 to 5 and microphones 6 to 9; any others have no number.
     // A hidden device never gets one, even while it is in use, so the other numbers don't shift.
     Dictionary<int, AudioDevice> Numbered(List<AudioDevice> devices)
     {
         var shown = devices.Where(_settings.IsShown).ToLookup(d => d.Flow);
-        var (speakers, microphones) = (shown[Flow.Output].ToList(), shown[Flow.Input].ToList());
-        var many = speakers.Count + microphones.Count > 9;
-        var firstMicrophone = many ? 6 : speakers.Count + 1;
-        return speakers.Take(many ? 5 : 9).Select((device, i) => (Number: 1 + i, device))
-            .Concat(microphones.Take(10 - firstMicrophone).Select((device, i) => (Number: firstMicrophone + i, device)))
+        return shown[Flow.Output].Take(5).Select((device, i) => (Number: 1 + i, device))
+            .Concat(shown[Flow.Input].Take(4).Select((device, i) => (Number: 6 + i, device)))
             .ToDictionary(x => x.Number, x => x.device);
     }
 
@@ -312,7 +310,9 @@ public class TrayApp : ApplicationContext
         AddSection("Microphones", devices, Flow.Input, input, numbers, colors);
         _menu.Items.Add(new ToolStripSeparator());
         _menu.Items.Add("Settings…", null, (_, _) => Guarded(OpenDevicesWindow));
-        _menu.Items.Add(OptionsItem());
+        _menu.Items.Add("Windows sound settings", null, (_, _) => Guarded(() =>
+            Process.Start(new ProcessStartInfo("ms-settings:sound") { UseShellExecute = true })?.Dispose()));
+        _menu.Items.Add("Exit", null, (_, _) => ExitThread());
         _menu.ResumeLayout();
     }
 
@@ -361,33 +361,18 @@ public class TrayApp : ApplicationContext
     // The "&" sign has a special meaning in menus, so it is doubled to be shown as is.
     static string Escape(string name) => name.Replace("&", "&&");
 
-    // Builds the "Options" submenu.
-    ToolStripMenuItem OptionsItem()
-    {
-        var options = new SubmenuItem("Options");
-        var autostart = new ToolStripMenuItem("Start with Windows") { Checked = Autostart.IsOn };
-        autostart.Click += (_, _) => Guarded(() => Autostart.Set(!Autostart.IsOn));
-        options.DropDownItems.Add(autostart);
-        var taken = _hotKeys?.Taken.Count > 0 ? $"  (used by another program: {string.Join(", ", _hotKeys.Taken)})" : "";
-        var hotKeys = new ToolStripMenuItem("Alt+1 to Alt+9 and Alt+~ (mute) in all programs" + taken) { Checked = _hotKeys != null };
-        hotKeys.Click += (_, _) => Guarded(SwitchHotKeys);
-        options.DropDownItems.Add(hotKeys);
-        var volumeKeys = new ToolStripMenuItem("Volume keys and headphone buttons in larger steps (0, 10, 20 … 100%)"
-            + (_volumeKeys?.Taken == true ? "  (used by another program)" : "")) { Checked = _volumeKeys != null };
-        volumeKeys.Click += (_, _) => Guarded(SwitchVolumeKeys);
-        options.DropDownItems.Add(volumeKeys);
-        var staySilent = new ToolStripMenuItem("Stay silent when Bluetooth headphones or speakers disconnect") { Checked = _settings.StaySilent };
-        staySilent.Click += (_, _) => Guarded(SwitchStaySilent);
-        options.DropDownItems.Add(staySilent);
-        options.DropDownItems.Add("Windows sound settings", null, (_, _) => Guarded(() =>
-            Process.Start(new ProcessStartInfo("ms-settings:sound") { UseShellExecute = true })));
-        // The version opens the GitHub page; it is grey if there is no page to open.
-        options.DropDownItems.Add(new ToolStripMenuItem($"Version {AppInfo.Version}", null, (_, _) => Guarded(AppInfo.OpenRepository))
-            { Enabled = AppInfo.RepositoryUrl != null });
-        options.DropDownItems.Add("Exit", null, (_, _) => ExitThread());
-        options.DropDownOpened += (_, _) => RoundCorners(options.DropDown);
-        return options;
-    }
+    // The options that the settings window shows as tick boxes. The window saves them.
+    List<WindowOption> Options() =>
+    [
+        new(() => "Start with Windows", () => Autostart.IsOn, () => Autostart.Set(!Autostart.IsOn)),
+        new(() => "Alt+1 to Alt+9 and Alt+~ (mute) in all programs"
+                + (_hotKeys?.Taken.Count > 0 ? $"  (used by another program: {string.Join(", ", _hotKeys.Taken)})" : ""),
+            () => _hotKeys != null, SwitchHotKeys),
+        new(() => "Volume keys and headphone buttons in larger steps (0, 10, 20 … 100%)"
+                + (_volumeKeys?.Taken == true ? "  (used by another program)" : ""),
+            () => _volumeKeys != null, SwitchVolumeKeys),
+        new(() => "Stay silent when Bluetooth headphones or speakers disconnect", () => _settings.StaySilent, SwitchStaySilent)
+    ];
 
     // Turns the key combinations on or off.
     void SwitchHotKeys()
@@ -395,7 +380,6 @@ public class TrayApp : ApplicationContext
         _settings.UseHotKeys = _hotKeys == null;
         _hotKeys?.Dispose();
         _hotKeys = _settings.UseHotKeys ? new HotKeys(HotKeyPressed) : null;
-        SaveOption();
     }
 
     // Turns the larger steps of the volume keys and headphone buttons on or off.
@@ -404,7 +388,6 @@ public class TrayApp : ApplicationContext
         _settings.UseVolumeSteps = _volumeKeys == null;
         _volumeKeys?.Dispose();
         _volumeKeys = _settings.UseVolumeSteps ? new VolumeKeys(VolumeKeyPressed) : null;
-        SaveOption();
     }
 
     // Turns staying silent after a disconnection on or off. Turning it off also ends a silence.
@@ -418,13 +401,6 @@ public class TrayApp : ApplicationContext
             StopWaitingForDropped();
             UpdateIcon();
         }
-        SaveOption();
-    }
-
-    // Saves a changed option, and says so in the menu if that fails.
-    void SaveOption()
-    {
-        if (!_settings.Save()) Report($"Your last option could not be saved and is lost when Sound Picker closes. Details are in {Log.FilePath}");
     }
 
     // Opens the settings window, or brings it to the front.
@@ -432,7 +408,7 @@ public class TrayApp : ApplicationContext
     {
         if (_devicesWindow == null)
         {
-            _devicesWindow = new DevicesWindow(_settings, () => { _outputInUse = null; UpdateIcon(); });
+            _devicesWindow = new DevicesWindow(_settings, () => { _outputInUse = null; UpdateIcon(); }, _pcVolume.Refresh, Options());
             _devicesWindow.FormClosed += (_, _) => _devicesWindow = null; // lets its memory be reused
         }
         _devicesWindow.ShowDevices();
@@ -672,6 +648,7 @@ public class TrayApp : ApplicationContext
         _timer.Stop();
         _menuRefresh.Stop();
         _watcher?.Dispose();
+        _pcVolume.Dispose();
         _soundVolume.Dispose();
         _micVolume.Dispose();
         _hotKeys?.Dispose();

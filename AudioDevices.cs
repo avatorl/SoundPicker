@@ -46,6 +46,20 @@ public static class AudioDevices
 
     static IMMDeviceEnumerator NewEnumerator() => (IMMDeviceEnumerator)new MMDeviceEnumerator();
 
+    // Asks Windows for one of the controls of a device, such as its volume; returns nothing if there is none.
+    internal static T? Activate<T>(string id) where T : class
+    {
+        var enumerator = NewEnumerator();
+        IMMDevice? device = null;
+        try
+        {
+            if (enumerator.GetDevice(id, out device) != 0 || device == null) return null;
+            var controlId = typeof(T).GUID;
+            return device.Activate(ref controlId, Native.AnyContext, IntPtr.Zero, out var control) == 0 ? (T)control! : null;
+        }
+        finally { Free(device); Free(enumerator); }
+    }
+
     // Lists all sound devices: wired ones, including those not plugged in now, and paired Bluetooth ones.
     public static List<AudioDevice> List()
     {
