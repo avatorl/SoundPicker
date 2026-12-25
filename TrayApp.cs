@@ -487,22 +487,22 @@ public class TrayApp : ApplicationContext
         window.Activate();
     }
 
-    // The notes on the right of a device's line: its status, and if it can be used now and has the amplifier, "Am" and
-    // "Eq". Those are green if they change the sound: "Am +6 dB" if the amplifier is on, "Eq" if a slider of the
-    // equalizer isn't at 0. "gain" is a level to show instead of the real one.
+    // The notes on the right of a device's line: its status, and if it can be used now and has the amplifier, also "Am"
+    // and "Eq". While the device is in use, its status is green, and so are "Am" and "Eq" if they are on: "Am" comes
+    // with its level then, and "Eq" is on if a slider isn't at 0. "gain" is a level to show instead of the real one.
     List<(string Text, bool Green)> Notes(AudioDevice device, int? gain = null)
     {
         List<(string Text, bool Green)> notes = [];
-        if (Status(device) is { Length: > 0 } status) notes.Add((status, false));
-        if (device.Flow == Flow.Output && device.IsActive && EqualizerApo.Handles(device.Id))
-            try
-            {
-                var tuning = EqualizerApo.Read(device.Id);
-                var level = gain ?? tuning.Gain;
-                notes.Add(level > 0 ? ($"Am +{level} dB", true) : ("Am", false));
-                notes.Add(("Eq", !tuning.IsFlat));
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // being changed right now; the menu looks again soon
+        if (Status(device) is { Length: > 0 } status) notes.Add((status, true));
+        if (device.Flow != Flow.Output || !device.IsActive || !EqualizerApo.Handles(device.Id)) return notes;
+        try
+        {
+            var tuning = EqualizerApo.Read(device.Id);
+            var level = gain ?? tuning.Gain;
+            notes.Add(level > 0 ? ($"Am +{level} dB", true) : ("Am", false));
+            notes.Add(("Eq", !tuning.IsFlat));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // being changed right now; the menu looks again soon
         return notes;
     }
 

@@ -241,7 +241,7 @@ class MenuColors(bool light, bool glass = false)
     public Color Text { get; } = light ? Grey(27) : Color.White;
     public Color Faint { get; } = light ? Grey(glass ? 75 : 96) : Grey(glass ? 205 : 175);
     public Color Accent { get; } = Theme.Accent(light);
-    public Color On { get; } = light ? Color.FromArgb(0, 125, 55) : Color.FromArgb(95, 215, 125); // green, for what is switched on
+    public Color On { get; } = light ? Color.FromArgb(0, 125, 55) : Color.FromArgb(95, 215, 125); // green, for the status of the devices in use
 
     // A grey from 0 (black) to 255 (white).
     public static Color Grey(int brightness) => Color.FromArgb(brightness, brightness, brightness);
@@ -278,12 +278,9 @@ class MenuColors(bool light, bool glass = false)
 // A line of the menu for one device, with the icon of its kind. "Checked" means that the device is in use.
 class DeviceItem(string text, DeviceKind kind) : ToolStripMenuItem(text)
 {
-    // Between the notes. In the picture they are placed one by one, slightly closer together than this.
-    const string Gap = "   ";
-
     public DeviceKind Kind => kind;
 
-    // The notes on the right, such as "connected" and "Eq", and whether each one is green.
+    // The notes on the right, such as "connected" and "Eq", and whether each one is green while the device is in use.
     public IReadOnlyList<(string Text, bool Green)> Notes { get; private set; } = [];
 
     public void Show(IReadOnlyList<(string Text, bool Green)> notes)
@@ -293,7 +290,8 @@ class DeviceItem(string text, DeviceKind kind) : ToolStripMenuItem(text)
         Invalidate();
     }
 
-    public static string Join(IEnumerable<(string Text, bool Green)> notes) => string.Join(Gap, notes.Select(n => n.Text));
+    // The spaces are slightly wider than the gaps in the picture, where the notes are placed one by one.
+    public static string Join(IEnumerable<(string Text, bool Green)> notes) => string.Join("   ", notes.Select(n => n.Text));
 }
 
 // A message at the top of the menu. It is spread over several lines, so that a long one doesn't make the menu wider.
@@ -324,7 +322,7 @@ class MenuNote : Control
     }
 }
 
-// Draws the menu: rounded highlights, device icons, and a bar in the accent colour before each device in use.
+// Draws the menu: rounded highlights, device icons, and a bar in the accent colour and a green status for each device in use.
 class MenuRenderer(MenuColors colors) : ToolStripRenderer
 {
     protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e) =>
@@ -335,19 +333,19 @@ class MenuRenderer(MenuColors colors) : ToolStripRenderer
         // Headings (which can't be clicked) and the status on the right are drawn fainter.
         var isStatus = e.Item is ToolStripMenuItem item && item.ShortcutKeyDisplayString is { Length: > 0 } s && e.Text == s;
         if (isStatus && !e.Item.Enabled) return; // the status of a heading only reserves room; see TrayApp.cs
-        if (isStatus && e.Item is DeviceItem { Notes.Count: > 1 } device)
+        var font = e.TextFont ?? e.Item.Font;
+        if (isStatus && e.Item is DeviceItem device)
         {
-            // Several notes, each in its own colour, placed from right to left.
-            var (font, area) = (e.TextFont ?? e.Item.Font, e.TextRectangle);
+            // The notes of a device, each in its own colour, placed from right to left. Only devices in use have green ones.
+            var area = e.TextRectangle;
             foreach (var (text, green) in device.Notes.Reverse())
             {
-                colors.DrawText(e.Graphics, text, font, area, green ? colors.On : colors.Faint, e.TextFormat);
+                colors.DrawText(e.Graphics, text, font, area, green && device.Checked ? colors.On : colors.Faint, e.TextFormat);
                 area.Width -= TextRenderer.MeasureText(e.Graphics, text, font, Size.Empty, TextFormatFlags.NoPadding).Width + font.Height / 2;
             }
             return;
         }
-        colors.DrawText(e.Graphics, e.Text, e.TextFont ?? e.Item.Font, e.TextRectangle,
-            !e.Item.Enabled || isStatus ? colors.Faint : colors.Text, e.TextFormat);
+        colors.DrawText(e.Graphics, e.Text, font, e.TextRectangle, !e.Item.Enabled || isStatus ? colors.Faint : colors.Text, e.TextFormat);
     }
 
     // Everything on a line except its text. Headings can't be chosen, so they don't light up under the mouse.

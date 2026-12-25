@@ -27,7 +27,7 @@ It is made for Windows 11 on an ordinary (x64) PC.
 ## How to use it
 
 1. Start Sound Picker. A coloured icon appears near the clock. If you don't see it, click the small **^** arrow there and drag the icon out next to the clock.
-2. Click the icon. The devices in use are highlighted and have a coloured bar on the left. The symbol in each line shows the kind of device.
+2. Click the icon. The devices in use are highlighted, with a coloured bar on the left and a green status on the right. The symbol in each line shows the kind of device.
 3. Click a device to use it. It is used for everything: general sound, music and calls.
 
 The list updates by itself while it is open, so you can see devices connect and disconnect.
@@ -120,7 +120,7 @@ Two more lines then appear in the menu whenever that device is in use:
 
 ![The equalizer window with ten sliders](images/equalizer.png)
 
-Each device has its own settings. They apply at once, without administrator rights. In the menu, connected devices that have the amplifier show "Am" and "Eq" on the right. They turn green when they change the sound: "Am +6 dB" when the amplifier is on, and "Eq" when any slider of the equalizer is not at 0.
+Each device has its own settings. They apply at once, without administrator rights. In the menu, connected devices that have the amplifier show "Am" and "Eq" on the right. When the amplifier is on, "Am" also shows the level, such as "Am +6 dB". On the devices in use, "Am" and "Eq" are green when they are on. The equalizer is on when any of its sliders is not at 0.
 
 - Be careful with your ears: turn the volume down before you choose a higher step.
 - The amplifier is meant for quiet sound. Sound that is already loud can become distorted; then choose a lower step. Raising sliders in the equalizer can do the same.
