@@ -14,11 +14,11 @@
     <!-- Keeps the folder names of the PC it is built on out of the program. -->
     <PathMap>$(MSBuildProjectDirectory)=.</PathMap>
     <DebugType>none</DebugType>
-    <!-- The add-on for Chrome is a separate program, so its files must not become part of this one. -->
+    <!-- The add-on for Chrome is only copied, see below. -->
     <DefaultItemExcludes>$(DefaultItemExcludes);ChromeSoundPicker\**</DefaultItemExcludes>
     <AssemblyTitle>Sound Picker</AssemblyTitle>
     <Product>Sound Picker</Product>
-    <Version>1.21.1</Version>
+    <Version>1.22.0</Version>
     <!-- The version line in the settings window opens this page. -->
     <RepositoryUrl>https://github.com/avatorl/SoundPicker</RepositoryUrl>
     <Authors>avatorl</Authors>
@@ -27,5 +27,9 @@
   <!-- The engine of the amplifier: separate files with their own licence, copied next to the program. -->
   <ItemGroup>
     <None Include="engine\**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+  </ItemGroup>
+  <!-- The add-on for Chrome: the folder that the user loads in Chrome, copied next to the program. -->
+  <ItemGroup>
+    <None Include="ChromeSoundPicker\extension\**" Link="ChromeSoundPicker\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
   </ItemGroup>
 </Project>

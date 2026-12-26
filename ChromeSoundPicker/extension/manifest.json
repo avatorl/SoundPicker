@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "ChromeSoundPicker",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "Choose the speakers or headphones for the video and audio on this page. Everything stays on this PC.",
   "minimum_chrome_version": "123",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA0Dn6CkTpDXbUFpXNIrAGIPy6iCI8nJ6+DdQjymEReisyltKARdEY+1Bo7LXrGdSX7bTVQMPNk6jKLOZyIIPhVnCu8lqyaj0bvD2TjhHCnkIEPU/LF3qcHa33kdhEj6IRzdeSfHk5szMxUwkm+/M1r/W6j5s2sNQdXS4bNPJlJ6UQxfpGKJII9hh4FV7nkBuOjfJ3J6BRIFV9eeN7CslHltmMESeUhp4Ls/c/eWVHQ0DD4jZzqfKoHvhqv2E1vZ03L7n9x/Pf5BqMPWMQ9EXg4bIRLWhpHaiQTwj7Ih7dMO85vpnQ9QN6MB00rE11XFYHrRmNVZySQBACttVfyyzzbQIDAQAB",
@@ -20,6 +20,7 @@
   },
   "action": {
     "default_title": "Choose where this page's sound plays",
+    "default_icon": "icon-grey.png",
     "default_popup": "popup.html"
   },
   "icons": {

@@ -11,6 +11,7 @@ An optional add-on to [Sound Picker](../README.md). It is a small Chrome extensi
 - Click the button and choose a device. **Same as Windows** goes back to the normal device.
 - The list shows the devices that are connected and ticked in SoundPicker, with the names and icons used there: headphones, speaker, or TV and screen. If an icon is wrong, correct the type in SoundPicker's settings.
 - The choice lasts until you reload or leave the page, unless you tick **Always use ...**.
+- The button shows where the page plays: blue headphones, a green speaker or a purple TV for the device you chose, and grey for the normal device.
 
 ### What "Always use ..." means
 
@@ -30,25 +31,22 @@ Chrome lets a site switch its sound device only while the site may use the micro
 
 ## Install
 
-The extension is not in the Chrome Web Store. You install it from a folder on your PC, which Chrome calls an "unpacked" extension.
+The extension comes with the [Sound Picker download](https://github.com/avatorl/SoundPicker/releases/latest), version 1.22.0 or later. It is not in the Chrome Web Store, so you load it from its folder. Chrome calls this an "unpacked" extension.
 
-1. On the [main page of Sound Picker](https://github.com/avatorl/SoundPicker), click **Code**, then **Download ZIP**. Unpack it to a folder where it can stay, because Chrome uses the files there.
-2. In Chrome, open `chrome://extensions` and switch on **Developer mode** at the top right.
-3. Click **Load unpacked** and choose the folder `ChromeSoundPicker\extension`.
-4. To keep its button visible, click the puzzle piece at the top right of Chrome, then the pin next to **ChromeSoundPicker**.
-5. Reload the pages that were already open.
+1. Keep the folder `ChromeSoundPicker` next to `SoundPicker.exe`. Chrome uses the files there.
+2. Start Sound Picker once. That connects it to Chrome. Later, it doesn't have to be running for the extension to work.
+3. In Chrome, open `chrome://extensions` and switch on **Developer mode** at the top right.
+4. Click **Load unpacked** and choose the folder `ChromeSoundPicker`.
+5. To keep its button visible, click the puzzle piece at the top right of Chrome, then the pin next to **ChromeSoundPicker**.
+6. Reload the pages that were already open.
 
-It works now, and lists all your sound devices.
+**To update**, replace the files together with those of Sound Picker, and click the reload arrow of the extension in `chrome://extensions`.
 
-### Show the devices from Sound Picker
+**If you move the folder**, start Sound Picker once from the new place, and load the extension from there.
 
-To see only the devices you ticked in Sound Picker, with the names and icons used there, the extension needs a small helper program. Chrome doesn't let extensions read other programs' settings. You build the helper once:
+**To remove it**, click **Remove** in `chrome://extensions`, delete the folder `ChromeSoundPicker`, and start Sound Picker once. That also removes the connection to Chrome.
 
-1. Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
-2. In the folder `ChromeSoundPicker`, run `dotnet build Helper -c Release`.
-3. Start `ChromeSoundPickerHelper.exe` once. It is in `Helper\bin\Release\net10.0-windows`. It registers itself with Chrome and says when it is done.
-
-If you move the folder later, do step 3 again, and load the extension from the new place.
+Without the connection to Sound Picker, the extension still works, but lists all sound devices.
 
 ## Good to know
 
@@ -60,8 +58,11 @@ If you move the folder later, do step 3 again, and load the extension from the n
 | File | Purpose |
 |---|---|
 | `extension/background.js` | Permission, device search, remembered sites |
+| `extension/signs.js` | The signs for headphones, speakers and screens |
 | `extension/page.js` | Switches the players in the page |
 | `extension/popup.html`, `popup.css`, `popup.js` | The list and the warning |
-| `Helper` | Tells the extension what SoundPicker shows. Uses SoundPicker's own source files from the folder above and only reads its settings |
+| `../ChromeAddOn.cs` | The part of Sound Picker that tells the extension which devices to show |
 
-The helper is registered for the current user in `HKCU\Software\Google\Chrome\NativeMessagingHosts\chromesoundpicker.helper`. Only this extension may start it. Nothing is sent over the internet.
+When the list is opened, Chrome starts a second copy of `SoundPicker.exe` for a moment. It reads the settings, answers with the devices, and ends. It has no window and changes nothing. This is Chrome's [native messaging](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging).
+
+For this, Sound Picker adds an entry for the current user at `HKCU\Software\Google\Chrome\NativeMessagingHosts\chromesoundpicker.helper`. It refers to a small file next to Sound Picker's log. Only this extension may use it. Nothing is sent over the internet.

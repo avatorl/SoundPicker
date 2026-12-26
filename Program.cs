@@ -14,6 +14,9 @@ static class Program
         // A copy with administrator rights that only sets up the amplifier. It has no window and doesn't count as running.
         if (arguments.FirstOrDefault() == AmplifierSetup.Command) return (int)AmplifierSetup.Run(arguments);
 
+        // Started by Chrome for its add-on: answers and ends, also while another copy is running.
+        if (ChromeAddOn.IsAsking(arguments)) return ChromeAddOn.Answer();
+
         // Started again by the program itself: waits until the earlier copy has closed.
         if (arguments is [AfterCommand, var earlierCopy, ..] && int.TryParse(earlierCopy, out var number))
             try { using var earlier = System.Diagnostics.Process.GetProcessById(number); earlier.WaitForExit(10_000); }
@@ -28,6 +31,7 @@ static class Program
             return 0;
         }
 
+        ChromeAddOn.Connect();
         ApplicationConfiguration.Initialize();
         try { Application.Run(new TrayApp(open, PlaceFrom(arguments))); }
         catch (Exception e)

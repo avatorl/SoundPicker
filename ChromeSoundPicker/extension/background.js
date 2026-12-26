@@ -1,5 +1,5 @@
 // Finds the chosen device in a page, sends the page's sound there, and does the same again on sites that are remembered.
-importScripts("page.js");
+importScripts("page.js", "signs.js");
 
 const HELPER = "chromesoundpicker.helper";
 const run = async (tabId, func, ...args) =>
@@ -35,19 +35,64 @@ function withPermission(url, work) {
 chrome.runtime.onStartup.addListener(() => chrome.contentSettings.microphone.clear({}));
 chrome.runtime.onInstalled.addListener(() => chrome.contentSettings.microphone.clear({}));
 
-// The devices to offer: those ticked in SoundPicker, or all if its helper isn't set up.
+// The devices to offer: those ticked in SoundPicker, or all if it isn't connected.
 async function devices(tabId, url) {
   try {
     const reply = await chrome.runtime.sendNativeMessage(HELPER, {});
     if (reply?.devices) return { devices: reply.devices, all: false };
   } catch {}
-  // Without the helper, the names must come from the page, and that needs the user's consent.
+  // Without SoundPicker, the names must come from the page, and that needs the user's consent.
   if (!await agreed(url)) return { devices: [], ask: true };
   return { devices: (await withPermission(url, () => run(tabId, listOutputs))).map(d => ({ name: d.label, label: d.label })), all: true };
 }
 
+// The colours of the button: blue headphones and green speakers, as in SoundPicker's settings, but bright enough for a light
+// and a dark toolbar.
+const COLOURS = { Headphones: "#1a6fd4", Speaker: "#1d8a4a", Screen: "#7a4fc4" };
+
+// Shows on the button, for this tab only, where its sound goes: the sign of the device in its colour, or grey for the normal
+// device. Chrome goes back to grey by itself when another page is loaded, because the choice ends then too.
+async function showOnButton(tabId, device) {
+  if (!device) {
+    await chrome.action.setIcon({ tabId, path: "icon-grey.png" });
+    return chrome.action.setTitle({ tabId, title: chrome.runtime.getManifest().action.default_title });
+  }
+  const kind = COLOURS[device.kind] ? device.kind : "Speaker", imageData = {};
+  for (const size of [16, 24, 32, 48]) {
+    const pen = new OffscreenCanvas(size, size).getContext("2d");
+    pen.fillStyle = COLOURS[kind];
+    pen.roundRect(0, 0, size, size, size * .2);
+    pen.fill();
+    pen.fillStyle = pen.strokeStyle = "white";
+    if (kind === "Speaker") {
+      // Windows' own sign has too many fine lines for this size, so a simpler one is drawn: a box with two round openings.
+      const part = size / 16, circle = (y, radius) => { pen.beginPath(); pen.arc(8 * part, y * part, radius * part, 0, 7); pen.fill(); };
+      pen.fillRect(4 * part, 2 * part, 8 * part, 12 * part);
+      pen.fillStyle = COLOURS[kind];
+      circle(4.8, 1.3);
+      circle(9.8, 2.7);
+    } else {
+      // The signs have thin lines, so they are made a little bolder to stay readable.
+      pen.lineWidth = size * .035;
+      pen.font = `${size * .78}px "Segoe MDL2 Assets"`;
+      pen.textAlign = "center";
+      const sign = SIGNS[kind], { actualBoundingBoxAscent: above, actualBoundingBoxDescent: below } = pen.measureText(sign);
+      const line = (size + above - below) / 2;   // puts the middle of the sign in the middle of the button
+      pen.fillText(sign, size / 2, line);
+      pen.strokeText(sign, size / 2, line);
+    }
+    imageData[size] = pen.getImageData(0, 0, size, size);
+  }
+  await chrome.action.setIcon({ tabId, imageData });
+  await chrome.action.setTitle({ tabId, title: `This page plays on ${device.name ?? device.label}` });
+}
+
 // Sends the sound of the page to a device; without one, back to the normal device of Windows.
 async function choose(tabId, url, device) {
+  await send(tabId, url, device);
+  await showOnButton(tabId, device).catch(() => {});   // only a picture, so a failure must not count as one of the sound
+}
+async function send(tabId, url, device) {
   if (!device) return run(tabId, setOutput, "", "");
   await withPermission(url, async () => {
     // Chrome sometimes adds something to the name, such as "(Bluetooth)".

@@ -1,7 +1,7 @@
 // The list of devices for the tab in front.
 const list = document.getElementById("list"), message = document.getElementById("message");
 const keep = document.getElementById("keep"), remember = document.getElementById("remember");
-let tab, origin, current = "";
+let tab, origin, current = "", devices = [];
 
 // Asks background.js to do something.
 async function ask(request, data) {
@@ -48,15 +48,12 @@ function mark() {
   keep.hidden = !current;
 }
 
-// The same signs as in SoundPicker's menu, from the icon font of Windows. Anything unknown counts as a speaker, as there.
-const SIGNS = { Headphones: "\uE7F6", Screen: "\uE7F4", Speaker: "\uE7F5", Windows: "\uE770" };
-
 function addDevice(name, device) {
   const button = document.createElement("button");
   const sign = document.createElement("span");
   sign.className = "sign";
   sign.setAttribute("aria-hidden", "true");
-  sign.textContent = device ? SIGNS[device.kind] ?? SIGNS.Speaker : SIGNS.Windows;
+  sign.textContent = device ? signOf(device) : "\uE770";
   button.append(sign, name);
   button.dataset.label = device?.label ?? "";
   button.dataset.name = name;
@@ -66,7 +63,7 @@ function addDevice(name, device) {
     try {
       await ask("choose", { device });
       current = device?.label ?? "";
-      if (remember.checked && device) await setSites(sites => { sites[origin] = { label: device.label }; });
+      if (remember.checked && device) await setSites(sites => { sites[origin] = device; });
       if (!device) { remember.checked = false; await forget(); }
       mark();
     } catch (error) {
@@ -83,7 +80,7 @@ remember.addEventListener("change", async () => {
   if (!remember.checked) return forget();
   // Saved first, because Chrome may close this list while it asks. Without the access, the entry has no effect.
   const allowed = chrome.permissions.request({ origins: [origin + "/*"] });
-  await setSites(sites => { sites[origin] = { label: current }; });
+  await setSites(sites => { sites[origin] = devices.find(d => d.label === current) ?? { label: current }; });
   if (!await allowed.catch(() => false)) { remember.checked = false; await forget(); }
 });
 
@@ -105,9 +102,10 @@ remember.addEventListener("change", async () => {
     }
     current = found.current;
     addDevice("Same as Windows", null);
-    for (const device of found.devices) addDevice(device.name, device);
+    devices = found.devices;
+    for (const device of devices) addDevice(device.name, device);
     remember.checked = !!found.remembered && await chrome.permissions.contains({ origins: [origin + "/*"] });
-    message.textContent = found.all ? "Showing all devices, because the connection to SoundPicker isn't set up. See README.md." : "";
+    message.textContent = found.all ? "Showing all devices. To see only those ticked in SoundPicker, start SoundPicker once." : "";
     mark();
   } catch (error) {
     message.textContent = "The devices could not be listed on this page. Reload it and try again. Details: " + error.message;

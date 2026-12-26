@@ -15,14 +15,14 @@ If a device is too quiet, or you want more bass or clearer voices, there is an o
 ## Install
 
 1. Download `SoundPicker-….zip` from the [latest release](../../releases/latest). If you don't want the amplifier and equalizer, you can take the file with `without-amplifier` in its name instead.
-2. Open the ZIP and drag everything in it, `SoundPicker.exe` and the folder `engine`, to a folder where it can stay, for example `Documents\Apps`.
+2. Open the ZIP and drag everything in it, `SoundPicker.exe` and the folders `engine` and `ChromeSoundPicker`, to a folder where it can stay, for example `Documents\Apps`.
 3. Double-click `SoundPicker.exe`. There is no installer, nothing else is needed, and you don't need administrator rights, except for the [amplifier](#amplifier-and-equalizer) if you want to use it.
 
 Windows may show "Windows protected your PC", because the file is not signed with a paid certificate. If you downloaded it from this page, click **More info**, then **Run anyway**. You can also [build it yourself](#technical-details).
 
 It is made for Windows 11 on an ordinary (x64) PC.
 
-**To update**, click the icon, choose **Exit**, and replace the files with the new ones. Your settings are kept. **To remove it**, untick **Start with Windows** and all boxes under **Amplifier** in **Settings**, exit, and delete the files.
+**To update**, click the icon, choose **Exit**, and replace the files with the new ones. Your settings are kept. If you use the [add-on for Chrome](#add-on-for-chrome), also click its reload arrow in `chrome://extensions`. **To remove it**, untick **Start with Windows** and all boxes under **Amplifier** in **Settings**, exit, and delete the files.
 
 ## How to use it
 
@@ -187,13 +187,14 @@ With the optional extension [ChromeSoundPicker](ChromeSoundPicker/README.md), th
 
 Before the first switch on a site, it explains that Chrome needs a short microphone permission for this, and asks whether you want to continue.
 
-It is not in the Chrome Web Store, and not in the Sound Picker download. You install it in Chrome yourself, from a folder on your PC. Chrome calls this an "unpacked" extension:
+It comes with the Sound Picker download, in the folder `ChromeSoundPicker`. It is not in the Chrome Web Store, so you load it from that folder. Chrome calls this an "unpacked" extension:
 
-1. On the [main page of this project](https://github.com/avatorl/SoundPicker), click **Code**, then **Download ZIP**. Unpack it to a folder where it can stay.
+1. Keep the folder `ChromeSoundPicker` next to `SoundPicker.exe`, and start Sound Picker once. That connects it to Chrome.
 2. In Chrome, open `chrome://extensions` and switch on **Developer mode** at the top right.
-3. Click **Load unpacked** and choose the folder `ChromeSoundPicker\extension`.
+3. Click **Load unpacked** and choose the folder `ChromeSoundPicker`.
+4. Reload the pages that were already open.
 
-It works now, and lists all your sound devices. To see only the devices you ticked in Sound Picker, with your names and symbols, [set up its helper](ChromeSoundPicker/README.md#show-the-devices-from-sound-picker) too.
+[More about the add-on](ChromeSoundPicker/README.md), such as how to always use a certain device on a site. If you don't want it, you can delete the folder.
 
 ## Good to know
 
@@ -247,7 +248,8 @@ dotnet publish -c Release -r win-x64 --self-contained -p:PublishSingleFile=true 
 | `CoreAudio.cs` | Definitions of the Windows sound interfaces |
 | `MenuLook.cs` | Tray icons, and the appearance of the menu: colours, device symbols, transparency and glass |
 | `Settings.cs` | Saved choices, starting with Windows, log file |
-| `ChromeSoundPicker` | The [add-on for Chrome](#add-on-for-chrome), a separate program and extension |
+| `ChromeAddOn.cs` | Tells the add-on for Chrome which devices to show |
+| `ChromeSoundPicker` | The [add-on for Chrome](#add-on-for-chrome) |
 
 - **Connecting** uses the documented driver request [`KSPROPERTY_ONESHOT_RECONNECT`](https://learn.microsoft.com/windows-hardware/drivers/audio/ksproperty-oneshot-reconnect).
 - **Switching and renaming** use `IPolicyConfig`, an interface Microsoft doesn't document. Windows has no official alternative, so a future Windows update could break it.
