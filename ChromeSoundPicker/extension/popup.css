@@ -1,0 +1,17 @@
+/* Look of the list, light or dark like Windows. */
+:root { color-scheme: light dark; }
+body { font: 14px/1.35 "Segoe UI", sans-serif; width: 320px; margin: 0; padding: 8px; }
+h1 { font-size: 13px; font-weight: 600; margin: 4px 8px 6px; opacity: .75; }
+[hidden] { display: none !important; }
+#list button { display: block; width: 100%; padding: 8px 8px 8px 32px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; position: relative; }
+#list .sign { font: 18px/1 "Segoe MDL2 Assets"; margin-right: 10px; vertical-align: -3px; }
+#list button:hover, #list button:focus-visible { background: light-dark(#e8eaed, #44474a); outline: none; }
+#list button[aria-pressed=true] { font-weight: 600; }
+#list button[aria-pressed=true]::before { content: "✓"; position: absolute; left: 11px; color: light-dark(#b85d06, #ffb066); }
+#keep { display: flex; gap: 6px; align-items: center; border-top: 1px solid light-dark(#dadce0, #5f6368); margin-top: 6px; padding: 10px 8px 4px; }
+#message { margin: 8px; font-size: 13px; }
+#message:empty { display: none; }
+#warning { margin: 6px 0; padding: 10px 12px; border-radius: 8px; border: 1px solid light-dark(#e0a100, #b58900); background: light-dark(#fff6dc, #3a3320); font-size: 13px; }
+#warning h2 { font-size: 14px; margin: 0; }
+#warning p { margin: 8px 0; }
+#warning button { font: inherit; padding: 5px 12px; }

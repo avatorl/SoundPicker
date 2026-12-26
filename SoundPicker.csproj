@@ -14,9 +14,11 @@
     <!-- Keeps the folder names of the PC it is built on out of the program. -->
     <PathMap>$(MSBuildProjectDirectory)=.</PathMap>
     <DebugType>none</DebugType>
+    <!-- The add-on for Chrome is a separate program, so its files must not become part of this one. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);ChromeSoundPicker\**</DefaultItemExcludes>
     <AssemblyTitle>Sound Picker</AssemblyTitle>
     <Product>Sound Picker</Product>
-    <Version>1.20.7</Version>
+    <Version>1.21.0</Version>
     <!-- The version line in the settings window opens this page. -->
     <RepositoryUrl>https://github.com/avatorl/SoundPicker</RepositoryUrl>
     <Authors>avatorl</Authors>

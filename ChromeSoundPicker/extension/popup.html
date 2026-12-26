@@ -1,0 +1,18 @@
+<!doctype html>
+<!-- The list of devices that opens with the toolbar button. -->
+<html lang="en">
+<meta charset="utf-8">
+<title>ChromeSoundPicker</title>
+<link rel="stylesheet" href="popup.css">
+<h1>Play this page's sound on</h1>
+<main id="list"></main>
+<section id="warning" role="alertdialog" aria-labelledby="warning-title" hidden>
+  <h2 id="warning-title">Microphone permission needed for a moment</h2>
+  <p>Chrome lets <b class="site"></b> switch the sound device only while it may use the microphone. This extension gives it that permission, switches, and takes it back at once, usually in less than a second.</p>
+  <p><b>In that moment, the site could turn on your microphone.</b> It happens again when a new video starts there. Continue only if you trust the site.</p>
+  <button id="yes">Continue</button> <button id="no">Cancel</button>
+</section>
+<label id="keep" hidden><input type="checkbox" id="remember"> <span>Always on <b class="site"></b></span></label>
+<p id="message" role="status">Looking for devices…</p>
+<script src="popup.js"></script>
+</html>

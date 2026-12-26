@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- A tiny program that tells the extension which devices SoundPicker shows. Chrome starts it; it answers once and ends. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Version>1.1.0</Version>
+    <TieredPGO>false</TieredPGO>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- Keeps the folder names of the PC it is built on out of the program. -->
+    <PathMap>$(MSBuildProjectDirectory)=.</PathMap>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+  <!-- SoundPicker's own code for listing devices and reading its settings, so that both always agree. Rebuild after changes there. -->
+  <ItemGroup>
+    <Compile Include="..\..\AudioDevices.cs;..\..\CoreAudio.cs;..\..\DeviceNames.cs;..\..\Settings.cs" LinkBase="SoundPicker" />
+  </ItemGroup>
+</Project>

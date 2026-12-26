@@ -179,6 +179,14 @@ The menu is slightly see-through, like frosted glass, and in dark mode the setti
 
 **Same as Windows** follows the **Windows mode** in that same place, not the app mode. If you change it while the settings window of Sound Picker is open, close that window and open it again.
 
+## Add-on for Chrome
+
+With the optional extension [ChromeSoundPicker](ChromeSoundPicker/README.md), the sound of a single web page can play on a different device than everything else. It offers the devices you ticked in Sound Picker, with the same names and symbols. It is not part of the download and has to be built.
+
+<img src="images/chrome-add-on.png" width="760" alt="Two pictures of the list in Chrome: choosing a device for the page, and the warning about the microphone permission">
+
+Before the first switch on a site, it explains that Chrome needs a short microphone permission for this, and asks whether you want to continue.
+
 ## Good to know
 
 - Pair a new Bluetooth device once in Windows settings. After that it appears in the list.
@@ -231,6 +239,7 @@ dotnet publish -c Release -r win-x64 --self-contained -p:PublishSingleFile=true 
 | `CoreAudio.cs` | Definitions of the Windows sound interfaces |
 | `MenuLook.cs` | Tray icons, and the appearance of the menu: colours, device symbols, transparency and glass |
 | `Settings.cs` | Saved choices, starting with Windows, log file |
+| `ChromeSoundPicker` | The [add-on for Chrome](#add-on-for-chrome), a separate program and extension |
 
 - **Connecting** uses the documented driver request [`KSPROPERTY_ONESHOT_RECONNECT`](https://learn.microsoft.com/windows-hardware/drivers/audio/ksproperty-oneshot-reconnect).
 - **Switching and renaming** use `IPolicyConfig`, an interface Microsoft doesn't document. Windows has no official alternative, so a future Windows update could break it.
