@@ -181,11 +181,19 @@ The menu is slightly see-through, like frosted glass, and in dark mode the setti
 
 ## Add-on for Chrome
 
-With the optional extension [ChromeSoundPicker](ChromeSoundPicker/README.md), the sound of a single web page can play on a different device than everything else. It offers the devices you ticked in Sound Picker, with the same names and symbols. It is not part of the download and has to be built.
+With the optional extension [ChromeSoundPicker](ChromeSoundPicker/README.md), the sound of a single web page can play on a different device than everything else. It offers the devices you ticked in Sound Picker, with the same names and symbols.
 
 <img src="images/chrome-add-on.png" width="760" alt="Two pictures of the list in Chrome: choosing a device for the page, and the warning about the microphone permission">
 
 Before the first switch on a site, it explains that Chrome needs a short microphone permission for this, and asks whether you want to continue.
+
+It is not in the Chrome Web Store, and not in the Sound Picker download. You install it in Chrome yourself, from a folder on your PC. Chrome calls this an "unpacked" extension:
+
+1. On the [main page of this project](https://github.com/avatorl/SoundPicker), click **Code**, then **Download ZIP**. Unpack it to a folder where it can stay.
+2. In Chrome, open `chrome://extensions` and switch on **Developer mode** at the top right.
+3. Click **Load unpacked** and choose the folder `ChromeSoundPicker\extension`.
+
+It works now, and lists all your sound devices. To see only the devices you ticked in Sound Picker, with your names and symbols, [set up its helper](ChromeSoundPicker/README.md#show-the-devices-from-sound-picker) too.
 
 ## Good to know
 

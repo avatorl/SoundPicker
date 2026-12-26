@@ -38,7 +38,13 @@ async function consent() {
 }
 
 function mark() {
-  for (const button of list.children) button.setAttribute("aria-pressed", button.dataset.label === current);
+  let name = current;
+  for (const button of list.children) {
+    const chosen = button.dataset.label === current;
+    button.setAttribute("aria-pressed", chosen);
+    if (chosen) name = button.dataset.name;
+  }
+  document.getElementById("device").textContent = name;
   keep.hidden = !current;
 }
 
@@ -53,6 +59,7 @@ function addDevice(name, device) {
   sign.textContent = device ? SIGNS[device.kind] ?? SIGNS.Speaker : SIGNS.Windows;
   button.append(sign, name);
   button.dataset.label = device?.label ?? "";
+  button.dataset.name = name;
   button.addEventListener("click", async () => {
     message.textContent = "";
     if (device && !await consent()) return;

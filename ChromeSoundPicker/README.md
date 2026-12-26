@@ -10,7 +10,17 @@ An optional add-on to [Sound Picker](../README.md). It is a small Chrome extensi
 
 - Click the button and choose a device. **Same as Windows** goes back to the normal device.
 - The list shows the devices that are connected and ticked in SoundPicker, with the names and icons used there: headphones, speaker, or TV and screen. If an icon is wrong, correct the type in SoundPicker's settings.
-- The choice lasts until you reload or leave the page. Tick **Always on ...** to use it on that site every time. Chrome then asks for lasting access to that one site.
+- The choice lasts until you reload or leave the page, unless you tick **Always use ...**.
+
+### What "Always use ..." means
+
+The box names the device you chose in this list and the site you are on, for example **Always use Travel Headphones on videos.example**. Tick it, and the extension remembers the chosen device for that whole site. Every time you open or reload a page there, its sound goes to that device by itself, without a click. Other sites are not affected, and changing the device in Sound Picker or Windows later makes no difference here.
+
+- When you tick it, Chrome asks whether the extension may access that site. It needs this to notice that you opened the site. If you refuse, nothing is remembered.
+- If you choose another device while the box is ticked, that one is remembered instead.
+- If the device is not connected, the sound plays on the normal device.
+- The site gets the short microphone permission described below each time a page opens there.
+- To stop it, untick the box or choose **Same as Windows**.
 
 ## The microphone permission
 
@@ -20,11 +30,25 @@ Chrome lets a site switch its sound device only while the site may use the micro
 
 ## Install
 
-1. Open `chrome://extensions` and switch on **Developer mode**.
-2. Click **Load unpacked** and choose the folder `extension`.
-3. For the SoundPicker list, build the helper with `dotnet build Helper -c Release`, then start `ChromeSoundPickerHelper.exe` once from `Helper\bin\Release\net10.0-windows`. Do this again if the folder is moved.
+The extension is not in the Chrome Web Store. You install it from a folder on your PC, which Chrome calls an "unpacked" extension.
 
-Without the helper, all devices are listed.
+1. On the [main page of Sound Picker](https://github.com/avatorl/SoundPicker), click **Code**, then **Download ZIP**. Unpack it to a folder where it can stay, because Chrome uses the files there.
+2. In Chrome, open `chrome://extensions` and switch on **Developer mode** at the top right.
+3. Click **Load unpacked** and choose the folder `ChromeSoundPicker\extension`.
+4. To keep its button visible, click the puzzle piece at the top right of Chrome, then the pin next to **ChromeSoundPicker**.
+5. Reload the pages that were already open.
+
+It works now, and lists all your sound devices.
+
+### Show the devices from Sound Picker
+
+To see only the devices you ticked in Sound Picker, with the names and icons used there, the extension needs a small helper program. Chrome doesn't let extensions read other programs' settings. You build the helper once:
+
+1. Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
+2. In the folder `ChromeSoundPicker`, run `dotnet build Helper -c Release`.
+3. Start `ChromeSoundPickerHelper.exe` once. It is in `Helper\bin\Release\net10.0-windows`. It registers itself with Chrome and says when it is done.
+
+If you move the folder later, do step 3 again, and load the extension from the new place.
 
 ## Good to know
 
